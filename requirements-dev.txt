@@ -1,0 +1,10 @@
+scapy>=2.5.0
+pytest>=7.0.0
+pytest-cov>=4.0.0
+pytest-benchmark>=4.0.0
+black>=22.0.0
+isort>=5.10.0
+flake8>=5.0.0
+mypy>=0.991
+bandit>=1.7.0
+pylint>=2.15.0

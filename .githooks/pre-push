@@ -1,0 +1,76 @@
+#!/bin/sh
+#
+# Pre-push hook for PktGen
+# Runs before each push to ensure code quality
+#
+
+# Color codes for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+echo "${YELLOW}Running pre-push checks...${NC}"
+
+# Check if we're in a virtual environment
+if [ -z "$VIRTUAL_ENV" ]; then
+    echo "${YELLOW}Warning: Not in a virtual environment. Activating venv...${NC}"
+    if [ -f "venv/bin/activate" ]; then
+        . venv/bin/activate
+    elif [ -f ".venv/bin/activate" ]; then
+        . .venv/bin/activate
+    else
+        echo "${RED}Error: Virtual environment not found. Please create one with 'make venv'${NC}"
+        exit 1
+    fi
+fi
+
+# Function to run a command and handle errors
+run_check() {
+    local cmd="$1"
+    local name="$2"
+    
+    echo "${YELLOW}Running $name...${NC}"
+    if eval "$cmd"; then
+        echo "${GREEN}✓ $name passed${NC}"
+        return 0
+    else
+        echo "${RED}✗ $name failed${NC}"
+        return 1
+    fi
+}
+
+# Track if any check fails
+FAILED=0
+
+# 1. Run all unit tests
+if ! run_check "pytest src/tests/ -v -m 'not integration and not performance'" "Unit tests"; then
+    FAILED=1
+fi
+
+# 2. Run integration tests
+if ! run_check "pytest src/tests/ -v -m integration" "Integration tests"; then
+    FAILED=1
+fi
+
+# 3. Check test coverage
+if ! run_check "pytest src/tests/ --cov=src --cov-fail-under=90" "Coverage check"; then
+    echo "${RED}Coverage is below 90%. Please add more tests.${NC}"
+    FAILED=1
+fi
+
+# 4. Run performance tests
+if ! run_check "pytest src/tests/ -v -m performance --benchmark-only" "Performance tests"; then
+    echo "${YELLOW}Warning: Performance tests failed${NC}"
+    # Don't fail the push for performance tests, just warn
+fi
+
+# Final result
+if [ $FAILED -eq 0 ]; then
+    echo "${GREEN}✓ All pre-push checks passed!${NC}"
+    echo "${GREEN}Ready to push.${NC}"
+    exit 0
+else
+    echo "${RED}✗ Some pre-push checks failed. Please fix the issues before pushing.${NC}"
+    exit 1
+fi
