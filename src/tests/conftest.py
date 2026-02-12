@@ -4,7 +4,7 @@ import pytest
 
 
 @pytest.fixture(scope="session")
-def test_data_dir():
+def test_data_dir() -> str:
     """Provide test data directory path."""
     return "src/tests/data"
 
