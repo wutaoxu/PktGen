@@ -84,34 +84,87 @@ class MainWindow:
         self._create_bottom_panel(main_frame)
 
     def _create_protocol_selection_panel(self, parent: ttk.Frame) -> None:
-        """Create protocol selection panel with hierarchical categories."""
+        """Create protocol selection panel with combobox dropdown."""
         panel = ttk.LabelFrame(parent, text="协议选择区", padding="5")
         panel.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
 
-        # 创建树形结构显示协议分层
-        self.protocol_tree = ttk.Treeview(panel, height=12)
-        self.protocol_tree.pack(fill="both", expand=True)
+        # 创建协议列表（按网络分层组织）
+        self.protocols_by_layer = {
+            "链路层": {
+                "Ethernet": "Ethernet",
+            },
+            "网络层": {
+                "IP": "IP",
+                "VXLAN": "VXLAN",
+            },
+            "传输层": {
+                "TCP": "TCP",
+                "UDP": "UDP",
+            },
+            "隧道层": {
+                "VXLAN": "VXLAN",
+            },
+        }
 
-        # 定义列
-        self.protocol_tree.heading("#0", text="网络分层分类", anchor="w")
+        # 网络分层选择
+        ttk.Label(panel, text="网络分层:").pack(anchor="w", pady=(0, 2))
+        self.layer_var = tk.StringVar(value="链路层")
+        self.layer_combobox = ttk.Combobox(
+            panel,
+            textvariable=self.layer_var,
+            values=list(self.protocols_by_layer.keys()),
+            state="readonly",
+            width=25,
+        )
+        self.layer_combobox.pack(fill="x", pady=(0, 10))
+        self.layer_combobox.bind("<<ComboboxSelected>>", self._on_layer_changed)
 
-        # 添加根节点（网络分层）
-        link_layer = self.protocol_tree.insert("", "end", text="链路层", open=True)
-        network_layer = self.protocol_tree.insert("", "end", text="网络层", open=True)
-        transport_layer = self.protocol_tree.insert("", "end", text="传输层", open=True)
-        _tunnel_layer = self.protocol_tree.insert("", "end", text="隧道层", open=True)
+        # 协议选择
+        ttk.Label(panel, text="选择协议:").pack(anchor="w", pady=(0, 2))
+        self.protocol_var = tk.StringVar()
+        self.protocol_combobox = ttk.Combobox(
+            panel,
+            textvariable=self.protocol_var,
+            state="readonly",
+            width=25,
+        )
+        self.protocol_combobox.pack(fill="x", pady=(0, 10))
+        self.protocol_combobox.bind("<<ComboboxSelected>>", self._on_protocol_selected)
 
-        # 添加协议节点
-        self.protocol_tree.insert(link_layer, "end", text="Ethernet", values=("Ethernet",))
-        self.protocol_tree.insert(network_layer, "end", text="IP", values=("IP",))
-        self.protocol_tree.insert(network_layer, "end", text="VXLAN", values=("VXLAN",))
-        self.protocol_tree.insert(transport_layer, "end", text="TCP", values=("TCP",))
-        self.protocol_tree.insert(transport_layer, "end", text="UDP", values=("UDP",))
-        # VXLAN同时显示在隧道层
-        self.protocol_tree.insert(_tunnel_layer, "end", text="VXLAN", values=("VXLAN",))
+        # 初始化协议列表
+        self._update_protocol_list()
 
-        # 绑定选择事件
-        self.protocol_tree.bind("<<TreeviewSelect>>", self._on_protocol_selected)
+        # 分隔线
+        ttk.Separator(panel, orient="horizontal").pack(fill="x", pady=10)
+
+        # 协议说明
+        self.protocol_info_label = ttk.Label(
+            panel,
+            text="请从上方选择协议",
+            wraplength=180,
+            justify="left",
+        )
+        self.protocol_info_label.pack(fill="x", pady=5)
+
+    def _on_layer_changed(self, event: tk.Event | None = None) -> None:
+        """Handle layer selection change."""
+        self._update_protocol_list()
+        # 清除字段配置
+        for widget in self.field_frame.winfo_children():
+            widget.destroy()
+        self.field_entries.clear()
+        self.protocol_info_label.config(text="请选择具体协议")
+
+    def _update_protocol_list(self) -> None:
+        """Update protocol list based on selected layer."""
+        layer = self.layer_var.get()
+        protocols = list(self.protocols_by_layer.get(layer, {}).keys())
+        self.protocol_combobox["values"] = protocols
+        if protocols:
+            self.protocol_combobox.set(protocols[0])
+            self._on_protocol_selected()
+        else:
+            self.protocol_combobox.set("")
 
     def _create_field_config_panel(self, parent: ttk.Frame) -> None:
         """Create field configuration panel."""
@@ -271,13 +324,10 @@ class MainWindow:
         self.status_bar.pack(side="bottom", fill="x")
 
     def _on_protocol_selected(self, event: tk.Event | None = None) -> None:
-        """Handle protocol selection from tree."""
-        selection = self.protocol_tree.selection()
-        if not selection:
+        """Handle protocol selection from combobox."""
+        protocol_name = self.protocol_var.get()
+        if not protocol_name:
             return
-
-        item = self.protocol_tree.item(selection[0])
-        protocol_name = item["text"]
 
         # 清除之前的字段配置
         for widget in self.field_frame.winfo_children():
@@ -286,6 +336,14 @@ class MainWindow:
         self.field_entries.clear()
 
         # 根据协议类型创建字段配置界面
+        protocol_info = {
+            "Ethernet": "以太网协议 - 数据链路层",
+            "IP": "IPv4协议 - 网络层",
+            "TCP": "TCP协议 - 传输层（可靠传输）",
+            "UDP": "UDP协议 - 传输层（无连接）",
+            "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网",
+        }
+
         if protocol_name == "Ethernet":
             self._create_ethernet_fields()
         elif protocol_name == "IP":
@@ -300,8 +358,12 @@ class MainWindow:
             # 显示提示
             ttk.Label(
                 self.field_frame,
-                text=f"请选择协议: {protocol_name}",
+                text=f"协议 {protocol_name} 配置",
             ).pack(pady=20)
+
+        # 更新协议说明
+        info = protocol_info.get(protocol_name, "请配置协议参数")
+        self.protocol_info_label.config(text=info)
 
         self.current_protocol_name = protocol_name
 
