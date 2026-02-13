@@ -126,3 +126,41 @@ class PacketBuilder:
                 )
                 return
         raise ValueError(f"Protocol {protocol_name} not found")
+
+    def remove_protocol_by_index(self, index: int) -> None:
+        """Remove a protocol by its index.
+
+        Args:
+            index: The index of the protocol to remove.
+
+        Raises:
+            ValueError: If index is out of range.
+        """
+        if index < 0 or index >= len(self.protocols):
+            raise ValueError(f"Index {index} out of range")
+        self.protocols.pop(index)
+
+    def move_protocol_by_index(self, index: int, direction: int) -> None:
+        """Move a protocol up or down by its index.
+
+        Args:
+            index: The index of the protocol to move.
+            direction: -1 to move up, 1 to move down.
+
+        Raises:
+            ValueError: If index is out of range or at boundary.
+        """
+        if index < 0 or index >= len(self.protocols):
+            raise ValueError(f"Index {index} out of range")
+
+        new_index = index + direction
+        if new_index < 0:
+            raise ValueError("Already at the top")
+        if new_index >= len(self.protocols):
+            raise ValueError("Already at the bottom")
+
+        # Swap protocols
+        self.protocols[index], self.protocols[new_index] = (
+            self.protocols[new_index],
+            self.protocols[index],
+        )

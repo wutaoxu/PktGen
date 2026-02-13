@@ -264,12 +264,29 @@ class MainWindow:
         )
         self.field_frame = ttk.Frame(self.field_canvas)
 
-        # 设置滚动区域
-        def on_frame_configure(event: object = None) -> None:
-            """Reset the scroll region to encompass the inner frame."""
-            self.field_canvas.configure(scrollregion=self.field_canvas.bbox("all"))
+        # 设置滚动区域和智能滚动控制
+        self._scroll_enabled = False
+        
+        def update_scrollregion(event: object = None) -> None:
+            """Update scroll region and show/hide scrollbar based on content."""
+            self.field_canvas.update_idletasks()
+            bbox = self.field_canvas.bbox("all")
+            if bbox:
+                content_height = bbox[3] - bbox[1]
+                canvas_height = self.field_canvas.winfo_height()
+                
+                if content_height > canvas_height:
+                    # 需要滚动
+                    self.field_canvas.configure(scrollregion=bbox)
+                    self.scrollbar.grid(row=0, column=1, sticky="ns")
+                    self._scroll_enabled = True
+                else:
+                    # 不需要滚动
+                    self.field_canvas.configure(scrollregion=(0, 0, 0, 0))
+                    self.scrollbar.grid_remove()
+                    self._scroll_enabled = False
 
-        self.field_frame.bind("<Configure>", on_frame_configure)
+        self.field_frame.bind("<Configure>", update_scrollregion)
 
         self.canvas_window = self.field_canvas.create_window(
             (0, 0),
@@ -278,16 +295,14 @@ class MainWindow:
         )
 
         self.field_canvas.bind("<Configure>", self._on_canvas_configure)
-        self.field_canvas.bind(
-            "<MouseWheel>",
-            lambda e: self.field_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
-        )
+        self.field_canvas.bind("<MouseWheel>", self._on_field_mousewheel)
 
         self.field_canvas.configure(yscrollcommand=self.scrollbar.set)
 
         self.field_canvas.grid(row=0, column=0, sticky="nsew")
-        # 滚动条始终显示，避免抖动
+        # 初始隐藏滚动条
         self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.scrollbar.grid_remove()
 
         self.field_frame.columnconfigure(1, weight=1)
         self.field_frame.columnconfigure(3, weight=1)
@@ -686,11 +701,12 @@ class MainWindow:
 
         names = self.builder.get_protocol_names()
         for i, name in enumerate(names):
+            # Store both index and name in values, but display only name
             self.structure_tree.insert(
                 "",
                 "end",
                 text=f"{i+1}. {name}",
-                values=(name,),
+                values=(i, name),  # (index, display_name)
             )
 
     def _update_hex_preview(self, packet: bytes) -> None:
@@ -732,10 +748,12 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        protocol_name = item["values"][0] if item["values"] else ""
-        if protocol_name:
+        values = item.get("values", [])
+        if len(values) >= 2:
+            index = int(values[0])  # Use index for precise identification
+            protocol_name = values[1]  # Display name
             try:
-                self.builder.remove_protocol(protocol_name)
+                self.builder.remove_protocol_by_index(index)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已删除 {protocol_name}")
@@ -748,10 +766,12 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        protocol_name = item["values"][0] if item["values"] else ""
-        if protocol_name:
+        values = item.get("values", [])
+        if len(values) >= 2:
+            index = int(values[0])  # Use index for precise identification
+            protocol_name = values[1]  # Display name
             try:
-                self.builder.move_protocol(protocol_name, -1)
+                self.builder.move_protocol_by_index(index, -1)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已将 {protocol_name} 上移")
@@ -764,10 +784,12 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        protocol_name = item["values"][0] if item["values"] else ""
-        if protocol_name:
+        values = item.get("values", [])
+        if len(values) >= 2:
+            index = int(values[0])  # Use index for precise identification
+            protocol_name = values[1]  # Display name
             try:
-                self.builder.move_protocol(protocol_name, 1)
+                self.builder.move_protocol_by_index(index, 1)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已将 {protocol_name} 下移")
@@ -842,3 +864,8 @@ class MainWindow:
             "使用 Python + Tkinter 开发\n"
             "支持 VXLAN、GRE、IP-in-IP 隧道协议",
         )
+
+    def _on_field_mousewheel(self, event: tk.Event) -> None:
+        """Handle mouse wheel scrolling for field canvas."""
+        if self._scroll_enabled:
+            self.field_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
