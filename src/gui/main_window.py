@@ -1,16 +1,21 @@
-"""Main window implementation for PktGen."""
+"""Main window implementation for PktGen - v2.0 Layout."""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from src.core.packet import PacketBuilder
 from src.core.protocol.base_protocol import BaseProtocol
-from src.core.protocol.ethernet import EthernetProtocol, IPProtocol, TCPProtocol, UDPProtocol
+from src.core.protocol.ethernet import (
+    EthernetProtocol,
+    IPProtocol,
+    TCPProtocol,
+    UDPProtocol,
+)
 from src.core.protocol.vxlan import VXLANProtocol
 
 
 class MainWindow:
-    """Main application window with layout from detailed design plan."""
+    """Main application window with v2.0 layout."""
 
     def __init__(self, root: tk.Tk) -> None:
         """Initialize main window.
@@ -20,7 +25,25 @@ class MainWindow:
         """
         self.root = root
         self.builder = PacketBuilder()
-        self.current_protocol: BaseProtocol | None = None
+        self.current_protocol_name: str = ""
+
+        # 协议分层数据结构
+        self.protocols_by_layer = {
+            "链路层": {
+                "Ethernet": "以太网协议 - 数据链路层",
+            },
+            "网络层": {
+                "IP": "IPv4协议 - 网络层",
+                "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网 ⭐",
+            },
+            "传输层": {
+                "TCP": "TCP协议 - 传输层（可靠传输）",
+                "UDP": "UDP协议 - 传输层（无连接）",
+            },
+            "隧道层": {
+                "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网 ⭐",
+            },
+        }
 
         self._create_menu()
         self._create_main_layout()
@@ -51,208 +74,268 @@ class MainWindow:
         help_menu.add_command(label="关于", command=self._on_about)
 
     def _create_main_layout(self) -> None:
-        """Create main window layout with three sections."""
-        # 主框架
-        main_frame = ttk.Frame(self.root, padding="5")
-        main_frame.pack(fill="both", expand=True)
-
-        # 配置行列权重
+        """Create main layout with PanedWindow."""
+        # 配置根窗口
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
-        main_frame.columnconfigure(1, weight=1)
 
-        # ========== 上方区域：协议选择 + 字段配置 + 操作控制 ==========
-        top_frame = ttk.Frame(main_frame)
-        top_frame.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 5))
-        top_frame.columnconfigure(0, weight=1)
-        top_frame.columnconfigure(1, weight=2)
-        top_frame.columnconfigure(2, weight=1)
+        # 1. 主容器使用垂直PanedWindow
+        self.main_paned = ttk.PanedWindow(self.root, orient="vertical")
+        self.main_paned.pack(fill="both", expand=True)
 
-        # 左侧：协议选择区（按网络分层）
-        self._create_protocol_selection_panel(top_frame)
+        # 2. 上方区域 - 水平PanedWindow（协议选择 + 字段配置）
+        self.top_paned = ttk.PanedWindow(self.main_paned, orient="horizontal")
+        self.main_paned.add(self.top_paned, weight=3)
 
-        # 中间：字段配置区
-        self._create_field_config_panel(top_frame)
+        # 3. 中间区域 - 水平PanedWindow（预览左右分栏）
+        self.preview_paned = ttk.PanedWindow(self.main_paned, orient="horizontal")
+        self.main_paned.add(self.preview_paned, weight=2)
 
-        # 右侧：操作控制区
-        self._create_operation_panel(top_frame)
+        # 4. 下方区域 - 固定框架
+        self.bottom_frame = ttk.Frame(self.main_paned)
+        self.main_paned.add(self.bottom_frame, weight=1)
 
-        # ========== 中间区域：报文预览区 ==========
-        self._create_preview_panel(main_frame)
+        # 5. 创建各面板
+        self._create_protocol_selection_panel()
+        self._create_field_config_panel()
+        self._create_preview_panel()
+        self._create_bottom_panel()
 
-        # ========== 下方区域：Scapy命令区（标签页）+ 按钮 ==========
-        self._create_bottom_panel(main_frame)
+        # 6. 设置初始分割位置
+        self.root.after(100, self._set_initial_sash_positions)
 
-        # 初始化默认协议的字段配置
+        # 7. 初始化默认协议
         self._on_protocol_selected()
 
-    def _create_protocol_selection_panel(self, parent: ttk.Frame) -> None:
-        """Create protocol selection panel with combobox dropdown."""
-        panel = ttk.LabelFrame(parent, text="协议选择区", padding="5")
-        panel.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+    def _set_initial_sash_positions(self) -> None:
+        """Set initial sash positions after window is rendered."""
+        try:
+            # 上方区域：左侧200px
+            self.top_paned.sashpos(0, 220)
+            # 预览区：中间位置
+            width = self.preview_paned.winfo_width()
+            if width > 0:
+                self.preview_paned.sashpos(0, width // 2)
+        except tk.TclError:
+            pass  # PanedWindow not ready yet
 
-        # 创建协议列表（按网络分层组织）
-        self.protocols_by_layer = {
-            "链路层": {
-                "Ethernet": "Ethernet",
-            },
-            "网络层": {
-                "IP": "IP",
-                "VXLAN": "VXLAN",
-            },
-            "传输层": {
-                "TCP": "TCP",
-                "UDP": "UDP",
-            },
-            "隧道层": {
-                "VXLAN": "VXLAN",
-            },
-        }
+    def _create_protocol_selection_panel(self) -> None:
+        """Create protocol selection panel with tree view."""
+        panel = ttk.LabelFrame(self.top_paned, text="协议选择区", padding="5")
+        self.top_paned.add(panel, weight=1)
 
-        # 网络分层选择
-        ttk.Label(panel, text="网络分层:").pack(anchor="w", pady=(0, 2))
-        self.layer_var = tk.StringVar(value="链路层")
-        self.layer_combobox = ttk.Combobox(
-            panel,
-            textvariable=self.layer_var,
-            values=list(self.protocols_by_layer.keys()),
-            state="readonly",
-            width=25,
+        # 搜索框
+        search_frame = ttk.Frame(panel)
+        search_frame.pack(fill="x", pady=(0, 5))
+
+        self.protocol_search = ttk.Entry(search_frame)
+        self.protocol_search.pack(fill="x")
+        self.protocol_search.insert(0, "🔍 搜索协议...")
+        self.protocol_search.bind("<FocusIn>", self._on_search_focus)
+        self.protocol_search.bind("<KeyRelease>", self._filter_protocols)
+
+        # 协议树（带滚动条）
+        tree_frame = ttk.Frame(panel)
+        tree_frame.pack(fill="both", expand=True)
+
+        self.protocol_tree = ttk.Treeview(
+            tree_frame,
+            show="tree",
+            selectmode="browse",
+            height=10,
         )
-        self.layer_combobox.pack(fill="x", pady=(0, 10))
-        self.layer_combobox.bind("<<ComboboxSelected>>", self._on_layer_changed)
-
-        # 协议选择
-        ttk.Label(panel, text="选择协议:").pack(anchor="w", pady=(0, 2))
-        self.protocol_var = tk.StringVar()
-        self.protocol_combobox = ttk.Combobox(
-            panel,
-            textvariable=self.protocol_var,
-            state="readonly",
-            width=25,
+        scrollbar = ttk.Scrollbar(
+            tree_frame,
+            orient="vertical",
+            command=self.protocol_tree.yview,
         )
-        self.protocol_combobox.pack(fill="x", pady=(0, 10))
-        self.protocol_combobox.bind("<<ComboboxSelected>>", self._on_protocol_selected)
+        self.protocol_tree.configure(yscrollcommand=scrollbar.set)
 
-        # 初始化协议列表（但不触发字段更新，因为field_frame还未创建）
-        layer = self.layer_var.get()
-        protocols = list(self.protocols_by_layer.get(layer, {}).keys())
-        self.protocol_combobox["values"] = protocols
-        if protocols:
-            self.protocol_combobox.set(protocols[0])
+        self.protocol_tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
 
-        # 分隔线
-        ttk.Separator(panel, orient="horizontal").pack(fill="x", pady=10)
+        # 填充协议树
+        self._populate_protocol_tree()
 
-        # 协议说明
-        self.protocol_info_label = ttk.Label(
-            panel,
-            text="请从上方选择协议",
-            wraplength=180,
-            justify="left",
+        # 绑定选择事件
+        self.protocol_tree.bind("<<TreeviewSelect>>", self._on_protocol_selected)
+
+    def _populate_protocol_tree(self) -> None:
+        """Populate protocol tree with all protocols."""
+        # 清除现有项
+        for item in self.protocol_tree.get_children():
+            self.protocol_tree.delete(item)
+
+        # 添加分层节点
+        for layer_name, protocols in self.protocols_by_layer.items():
+            layer_node = self.protocol_tree.insert(
+                "",
+                "end",
+                text=layer_name,
+                open=True,
+                tags=("layer",),
+            )
+            for protocol_name in protocols.keys():
+                self.protocol_tree.insert(
+                    layer_node,
+                    "end",
+                    text=protocol_name,
+                    tags=("protocol",),
+                )
+
+        # 配置标签样式
+        self.protocol_tree.tag_configure("layer", font=("Helvetica", 9, "bold"))
+        self.protocol_tree.tag_configure("protocol", font=("Helvetica", 9))
+
+    def _create_field_config_panel(self) -> None:
+        """Create field configuration panel with scrolling and buttons."""
+        panel = ttk.LabelFrame(self.top_paned, text="字段配置区", padding="5")
+        self.top_paned.add(panel, weight=3)
+
+        # 可滚动区域（Canvas）
+        canvas_frame = ttk.Frame(panel)
+        canvas_frame.pack(fill="both", expand=True)
+
+        self.field_canvas = tk.Canvas(canvas_frame, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(
+            canvas_frame,
+            orient="vertical",
+            command=self.field_canvas.yview,
         )
-        self.protocol_info_label.pack(fill="x", pady=5)
+        self.field_frame = ttk.Frame(self.field_canvas)
 
-    def _on_layer_changed(self, event: tk.Event | None = None) -> None:
-        """Handle layer selection change."""
-        self._update_protocol_list()
-        # 清除字段配置
-        for widget in self.field_frame.winfo_children():
-            widget.destroy()
-        self.field_entries.clear()
-        self.protocol_info_label.config(text="请选择具体协议")
-
-    def _update_protocol_list(self) -> None:
-        """Update protocol list based on selected layer."""
-        layer = self.layer_var.get()
-        protocols = list(self.protocols_by_layer.get(layer, {}).keys())
-        self.protocol_combobox["values"] = protocols
-        if protocols:
-            self.protocol_combobox.set(protocols[0])
-            self._on_protocol_selected()
-        else:
-            self.protocol_combobox.set("")
-
-    def _create_field_config_panel(self, parent: ttk.Frame) -> None:
-        """Create field configuration panel."""
-        panel = ttk.LabelFrame(parent, text="字段配置区", padding="5")
-        panel.grid(row=0, column=1, sticky="nsew", padx=5)
-
-        # 字段配置框架（动态内容）
-        self.field_frame = ttk.Frame(panel)
-        self.field_frame.pack(fill="both", expand=True)
-
-        # 默认提示
-        self.field_label = ttk.Label(
-            self.field_frame,
-            text="请从左侧选择一个协议",
-            font=("Helvetica", 10),
+        # 配置Canvas滚动
+        self.field_frame.bind(
+            "<Configure>",
+            lambda e: self.field_canvas.configure(scrollregion=self.field_canvas.bbox("all")),
         )
-        self.field_label.pack(pady=20)
 
-        # 存储字段输入框的字典
+        self.canvas_window = self.field_canvas.create_window(
+            (0, 0),
+            window=self.field_frame,
+            anchor="nw",
+        )
+
+        # Canvas大小改变时调整内容宽度
+        self.field_canvas.bind("<Configure>", self._on_canvas_configure)
+
+        self.field_canvas.configure(yscrollcommand=scrollbar.set)
+
+        # 鼠标滚轮支持
+        self.field_canvas.bind_all(
+            "<MouseWheel>",
+            lambda e: self.field_canvas.yview_scroll(
+                int(-1 * (e.delta / 120)),
+                "units",
+            ),
+        )
+
+        self.field_canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # 配置 field_frame 的 grid 权重
+        self.field_frame.columnconfigure(1, weight=1)
+        self.field_frame.columnconfigure(3, weight=1)
+
+        # 底部按钮区
+        button_frame = ttk.Frame(panel)
+        button_frame.pack(fill="x", pady=(10, 0))
+
+        ttk.Button(
+            button_frame,
+            text="➕ 添加此协议",
+            command=self._on_add_protocol,
+        ).pack(side="left", padx=(0, 5))
+
+        ttk.Button(
+            button_frame,
+            text="🔄 重置字段",
+            command=self._on_reset_fields,
+        ).pack(side="left")
+
+        # 初始化字段存储
         self.field_entries: dict[str, tk.Entry] = {}
 
-    def _create_operation_panel(self, parent: ttk.Frame) -> None:
-        """Create operation control panel."""
-        panel = ttk.LabelFrame(parent, text="操作控制区", padding="5")
-        panel.grid(row=0, column=2, sticky="nsew", padx=(5, 0))
+    def _on_canvas_configure(self, event: tk.Event | None = None) -> None:
+        """Handle canvas resize."""
+        width = self.field_canvas.winfo_width()
+        self.field_canvas.itemconfig(self.canvas_window, width=width)
 
-        # 操作按钮
-        ttk.Button(
-            panel,
-            text="+ 添加协议",
-            command=self._on_add_protocol,
-        ).pack(fill="x", pady=2)
+    def _create_preview_panel(self) -> None:
+        """Create preview panel with left-right split."""
+        # 左栏 - 协议结构
+        left_frame = ttk.LabelFrame(
+            self.preview_paned,
+            text="协议结构预览",
+            padding="5",
+        )
+        self.preview_paned.add(left_frame, weight=1)
 
-        ttk.Button(
-            panel,
-            text="- 删除协议",
-            command=self._on_remove_protocol,
-        ).pack(fill="x", pady=2)
+        tree_frame = ttk.Frame(left_frame)
+        tree_frame.pack(fill="both", expand=True)
 
-        ttk.Button(
-            panel,
-            text="↑ 上移协议",
-            command=self._on_move_up,
-        ).pack(fill="x", pady=2)
+        self.structure_tree = ttk.Treeview(
+            tree_frame,
+            show="tree",
+            columns=("actions",),
+            height=8,
+        )
+        self.structure_tree.heading("#0", text="协议层次")
 
-        ttk.Button(
-            panel,
-            text="↓ 下移协议",
-            command=self._on_move_down,
-        ).pack(fill="x", pady=2)
+        scrollbar = ttk.Scrollbar(
+            tree_frame,
+            orient="vertical",
+            command=self.structure_tree.yview,
+        )
+        self.structure_tree.configure(yscrollcommand=scrollbar.set)
 
-        ttk.Separator(panel, orient="horizontal").pack(fill="x", pady=10)
+        self.structure_tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
 
-        # 已选协议列表
-        ttk.Label(panel, text="已选协议:").pack(anchor="w")
-        self.selected_listbox = tk.Listbox(panel, height=8, width=20)
-        self.selected_listbox.pack(fill="x", pady=5)
+        # 绑定右键菜单
+        self.structure_tree.bind("<Button-3>", self._show_tree_context_menu)
 
-    def _create_preview_panel(self, parent: ttk.Frame) -> None:
-        """Create packet preview panel."""
-        panel = ttk.LabelFrame(parent, text="报文预览区", padding="5")
-        panel.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=5)
+        # 右栏 - 十六进制预览
+        right_frame = ttk.LabelFrame(
+            self.preview_paned,
+            text="十六进制预览",
+            padding="5",
+        )
+        self.preview_paned.add(right_frame, weight=1)
 
-        # 协议结构预览
-        ttk.Label(panel, text="报文结构预览:").pack(anchor="w")
-        self.structure_text = tk.Text(panel, height=6, width=100, font=("Consolas", 9))
-        self.structure_text.pack(fill="x", pady=2)
+        text_frame = ttk.Frame(right_frame)
+        text_frame.pack(fill="both", expand=True)
 
-        # 十六进制预览
-        ttk.Label(panel, text="报文十六进制预览:").pack(anchor="w")
-        self.hex_text = tk.Text(panel, height=8, width=100, font=("Consolas", 9))
-        self.hex_text.pack(fill="both", expand=True, pady=2)
+        self.hex_text = tk.Text(
+            text_frame,
+            font=("Consolas", 9),
+            wrap="none",
+            height=8,
+        )
+        h_scrollbar = ttk.Scrollbar(
+            text_frame,
+            orient="horizontal",
+            command=self.hex_text.xview,
+        )
+        v_scrollbar = ttk.Scrollbar(
+            text_frame,
+            command=self.hex_text.yview,
+        )
 
-    def _create_bottom_panel(self, parent: ttk.Frame) -> None:
+        self.hex_text.configure(
+            xscrollcommand=h_scrollbar.set,
+            yscrollcommand=v_scrollbar.set,
+        )
+
+        self.hex_text.pack(side="left", fill="both", expand=True)
+        v_scrollbar.pack(side="right", fill="y")
+        h_scrollbar.pack(side="bottom", fill="x")
+
+    def _create_bottom_panel(self) -> None:
         """Create bottom panel with tabs and buttons."""
-        panel = ttk.Frame(parent)
-        panel.grid(row=2, column=0, columnspan=2, sticky="nsew", pady=5)
-
-        # 创建标签页控件
-        self.tab_control = ttk.Notebook(panel)
-        self.tab_control.pack(fill="both", expand=True)
+        # 标签页控件
+        self.tab_control = ttk.Notebook(self.bottom_frame)
+        self.tab_control.pack(fill="both", expand=True, padx=5, pady=5)
 
         # Scapy命令标签页
         self.scapy_tab = ttk.Frame(self.tab_control)
@@ -260,8 +343,7 @@ class MainWindow:
 
         self.scapy_text = tk.Text(
             self.scapy_tab,
-            height=4,
-            width=100,
+            height=3,
             font=("Consolas", 10),
         )
         self.scapy_text.pack(fill="both", expand=True, padx=5, pady=5)
@@ -272,8 +354,7 @@ class MainWindow:
 
         self.status_info_text = tk.Text(
             self.status_tab,
-            height=4,
-            width=100,
+            height=3,
             font=("Consolas", 10),
         )
         self.status_info_text.pack(fill="both", expand=True, padx=5, pady=5)
@@ -281,44 +362,23 @@ class MainWindow:
         self.status_info_text.config(state="disabled")
 
         # 按钮区域（水平排列）
-        button_frame = ttk.Frame(panel)
-        button_frame.pack(fill="x", pady=5)
+        button_frame = ttk.Frame(self.bottom_frame)
+        button_frame.pack(fill="x", padx=5, pady=5)
 
-        ttk.Button(
-            button_frame,
-            text="生成报文",
-            command=self._on_build_packet,
-        ).pack(side="left", padx=2)
+        buttons = [
+            ("生成报文", self._on_build_packet),
+            ("复制报文", self._on_copy_packet),
+            ("导出报文", self._on_export_packet),
+            ("清空报文", self._on_clear),
+            ("保存配置", self._on_save_config),
+            ("加载配置", self._on_load_config),
+        ]
 
-        ttk.Button(
-            button_frame,
-            text="复制报文",
-            command=self._on_copy_packet,
-        ).pack(side="left", padx=2)
-
-        ttk.Button(
-            button_frame,
-            text="导出报文",
-            command=self._on_export_packet,
-        ).pack(side="left", padx=2)
-
-        ttk.Button(
-            button_frame,
-            text="清空报文",
-            command=self._on_clear,
-        ).pack(side="left", padx=2)
-
-        ttk.Button(
-            button_frame,
-            text="保存配置",
-            command=self._on_save_config,
-        ).pack(side="left", padx=2)
-
-        ttk.Button(
-            button_frame,
-            text="加载配置",
-            command=self._on_load_config,
-        ).pack(side="left", padx=2)
+        for text, command in buttons:
+            ttk.Button(button_frame, text=text, command=command).pack(
+                side="left",
+                padx=2,
+            )
 
     def _create_status_bar(self) -> None:
         """Create status bar."""
@@ -330,27 +390,62 @@ class MainWindow:
         )
         self.status_bar.pack(side="bottom", fill="x")
 
+    # ==================== 事件处理方法 ====================
+
+    def _on_search_focus(self, event: tk.Event | None = None) -> None:
+        """Handle search box focus."""
+        if self.protocol_search.get() == "🔍 搜索协议...":
+            self.protocol_search.delete(0, tk.END)
+
+    def _filter_protocols(self, event: tk.Event | None = None) -> None:
+        """Filter protocols based on search text."""
+        search_text = self.protocol_search.get().lower()
+
+        if search_text in ["", "🔍 搜索协议..."]:
+            # 显示所有
+            self._populate_protocol_tree()
+            return
+
+        # 清除并重新填充（只显示匹配的）
+        for item in self.protocol_tree.get_children():
+            self.protocol_tree.delete(item)
+
+        for layer_name, protocols in self.protocols_by_layer.items():
+            matching_protocols = [name for name in protocols.keys() if search_text in name.lower()]
+
+            if matching_protocols:
+                layer_node = self.protocol_tree.insert(
+                    "",
+                    "end",
+                    text=layer_name,
+                    open=True,
+                )
+                for protocol_name in matching_protocols:
+                    self.protocol_tree.insert(
+                        layer_node,
+                        "end",
+                        text=protocol_name,
+                    )
+
     def _on_protocol_selected(self, event: tk.Event | None = None) -> None:
-        """Handle protocol selection from combobox."""
-        protocol_name = self.protocol_var.get()
-        if not protocol_name:
+        """Handle protocol selection from tree."""
+        selection = self.protocol_tree.selection()
+        if not selection:
+            return
+
+        item = self.protocol_tree.item(selection[0])
+        protocol_name = item["text"]
+
+        # 检查是否是协议节点（不是分层节点）
+        if protocol_name in ["链路层", "网络层", "传输层", "隧道层"]:
             return
 
         # 清除之前的字段配置
         for widget in self.field_frame.winfo_children():
             widget.destroy()
-
         self.field_entries.clear()
 
-        # 根据协议类型创建字段配置界面
-        protocol_info = {
-            "Ethernet": "以太网协议 - 数据链路层",
-            "IP": "IPv4协议 - 网络层",
-            "TCP": "TCP协议 - 传输层（可靠传输）",
-            "UDP": "UDP协议 - 传输层（无连接）",
-            "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网",
-        }
-
+        # 根据协议类型创建字段配置
         if protocol_name == "Ethernet":
             self._create_ethernet_fields()
         elif protocol_name == "IP":
@@ -361,106 +456,104 @@ class MainWindow:
             self._create_udp_fields()
         elif protocol_name == "VXLAN":
             self._create_vxlan_fields()
-        else:
-            # 显示提示
-            ttk.Label(
-                self.field_frame,
-                text=f"协议 {protocol_name} 配置",
-            ).pack(pady=20)
-
-        # 更新协议说明
-        info = protocol_info.get(protocol_name, "请配置协议参数")
-        self.protocol_info_label.config(text=info)
 
         self.current_protocol_name = protocol_name
 
+    def _layout_fields(self, fields: list[tuple[str, str, str]]) -> None:
+        """Layout fields dynamically (1 or 2 columns based on count)."""
+        n = len(fields)
+
+        if n <= 4:
+            # 单列布局
+            for i, (label_text, key, default) in enumerate(fields):
+                ttk.Label(self.field_frame, text=label_text).grid(
+                    row=i, column=0, sticky="w", pady=3, padx=5
+                )
+                entry = ttk.Entry(self.field_frame)
+                entry.insert(0, default)
+                entry.grid(row=i, column=1, sticky="ew", pady=3, padx=5)
+                self.field_entries[key] = entry
+        else:
+            # 双列布局
+            mid = (n + 1) // 2
+
+            # 左列
+            for i, (label_text, key, default) in enumerate(fields[:mid]):
+                ttk.Label(self.field_frame, text=label_text).grid(
+                    row=i, column=0, sticky="w", pady=3, padx=5
+                )
+                entry = ttk.Entry(self.field_frame, width=20)
+                entry.insert(0, default)
+                entry.grid(row=i, column=1, sticky="ew", pady=3, padx=5)
+                self.field_entries[key] = entry
+
+            # 右列
+            for i, (label_text, key, default) in enumerate(fields[mid:]):
+                ttk.Label(self.field_frame, text=label_text).grid(
+                    row=i, column=2, sticky="w", pady=3, padx=5
+                )
+                entry = ttk.Entry(self.field_frame, width=20)
+                entry.insert(0, default)
+                entry.grid(row=i, column=3, sticky="ew", pady=3, padx=5)
+                self.field_entries[key] = entry
+
     def _create_ethernet_fields(self) -> None:
         """Create Ethernet protocol fields."""
-        ttk.Label(self.field_frame, text="源MAC:").grid(row=0, column=0, sticky="w", pady=2)
-        src_mac = ttk.Entry(self.field_frame, width=30)
-        src_mac.insert(0, "00:00:00:00:00:01")
-        src_mac.grid(row=0, column=1, sticky="w", pady=2)
-        self.field_entries["src_mac"] = src_mac
-
-        ttk.Label(self.field_frame, text="目的MAC:").grid(row=1, column=0, sticky="w", pady=2)
-        dst_mac = ttk.Entry(self.field_frame, width=30)
-        dst_mac.insert(0, "00:00:00:00:00:02")
-        dst_mac.grid(row=1, column=1, sticky="w", pady=2)
-        self.field_entries["dst_mac"] = dst_mac
+        fields = [
+            ("源MAC:", "src_mac", "00:00:00:00:00:01"),
+            ("目的MAC:", "dst_mac", "00:00:00:00:00:02"),
+            ("EtherType:", "ethertype", "0x0800"),
+        ]
+        self._layout_fields(fields)
 
     def _create_ip_fields(self) -> None:
         """Create IP protocol fields."""
-        ttk.Label(self.field_frame, text="源IP:").grid(row=0, column=0, sticky="w", pady=2)
-        src_ip = ttk.Entry(self.field_frame, width=30)
-        src_ip.insert(0, "192.168.1.1")
-        src_ip.grid(row=0, column=1, sticky="w", pady=2)
-        self.field_entries["src"] = src_ip
-
-        ttk.Label(self.field_frame, text="目的IP:").grid(row=1, column=0, sticky="w", pady=2)
-        dst_ip = ttk.Entry(self.field_frame, width=30)
-        dst_ip.insert(0, "192.168.1.2")
-        dst_ip.grid(row=1, column=1, sticky="w", pady=2)
-        self.field_entries["dst"] = dst_ip
+        fields = [
+            ("源IP:", "src", "192.168.1.1"),
+            ("目的IP:", "dst", "192.168.1.2"),
+            ("TTL:", "ttl", "64"),
+        ]
+        self._layout_fields(fields)
 
     def _create_tcp_fields(self) -> None:
         """Create TCP protocol fields."""
-        ttk.Label(self.field_frame, text="源端口:").grid(row=0, column=0, sticky="w", pady=2)
-        sport = ttk.Entry(self.field_frame, width=30)
-        sport.insert(0, "1234")
-        sport.grid(row=0, column=1, sticky="w", pady=2)
-        self.field_entries["sport"] = sport
-
-        ttk.Label(self.field_frame, text="目的端口:").grid(row=1, column=0, sticky="w", pady=2)
-        dport = ttk.Entry(self.field_frame, width=30)
-        dport.insert(0, "80")
-        dport.grid(row=1, column=1, sticky="w", pady=2)
-        self.field_entries["dport"] = dport
+        fields = [
+            ("源端口:", "sport", "1234"),
+            ("目的端口:", "dport", "80"),
+            ("序列号:", "seq", "0"),
+            ("确认号:", "ack", "0"),
+        ]
+        self._layout_fields(fields)
 
     def _create_udp_fields(self) -> None:
         """Create UDP protocol fields."""
-        ttk.Label(self.field_frame, text="源端口:").grid(row=0, column=0, sticky="w", pady=2)
-        sport = ttk.Entry(self.field_frame, width=30)
-        sport.insert(0, "53")
-        sport.grid(row=0, column=1, sticky="w", pady=2)
-        self.field_entries["sport"] = sport
-
-        ttk.Label(self.field_frame, text="目的端口:").grid(row=1, column=0, sticky="w", pady=2)
-        dport = ttk.Entry(self.field_frame, width=30)
-        dport.insert(0, "53")
-        dport.grid(row=1, column=1, sticky="w", pady=2)
-        self.field_entries["dport"] = dport
+        fields = [
+            ("源端口:", "sport", "53"),
+            ("目的端口:", "dport", "53"),
+        ]
+        self._layout_fields(fields)
 
     def _create_vxlan_fields(self) -> None:
         """Create VXLAN protocol fields."""
-        ttk.Label(self.field_frame, text="VNI:").grid(row=0, column=0, sticky="w", pady=2)
-        vni = ttk.Entry(self.field_frame, width=30)
-        vni.insert(0, "12345")
-        vni.grid(row=0, column=1, sticky="w", pady=2)
-        self.field_entries["vni"] = vni
-
-        ttk.Label(self.field_frame, text="源UDP端口:").grid(row=1, column=0, sticky="w", pady=2)
-        src_port = ttk.Entry(self.field_frame, width=30)
-        src_port.insert(0, "4789")
-        src_port.grid(row=1, column=1, sticky="w", pady=2)
-        self.field_entries["src_port"] = src_port
-
-        ttk.Label(self.field_frame, text="目的UDP端口:").grid(row=2, column=0, sticky="w", pady=2)
-        dst_port = ttk.Entry(self.field_frame, width=30)
-        dst_port.insert(0, "4789")
-        dst_port.grid(row=2, column=1, sticky="w", pady=2)
-        self.field_entries["dst_port"] = dst_port
+        fields = [
+            ("VNI:", "vni", "12345"),
+            ("源UDP端口:", "src_port", "4789"),
+            ("目的UDP端口:", "dst_port", "4789"),
+            ("标志:", "flags", "0x08"),
+        ]
+        self._layout_fields(fields)
 
     def _on_add_protocol(self) -> None:
         """Handle add protocol action."""
-        if not hasattr(self, "current_protocol_name"):
+        if not self.current_protocol_name:
             self.status_bar.config(text="请先选择一个协议")
             return
 
         protocol_name = self.current_protocol_name
 
-        # 创建协议实例
-        protocol: BaseProtocol | None = None
         try:
+            protocol: BaseProtocol | None = None
+
             if protocol_name == "Ethernet":
                 protocol = EthernetProtocol(
                     src_mac=self.field_entries["src_mac"].get(),
@@ -490,7 +583,6 @@ class MainWindow:
 
             if protocol:
                 self.builder.add_protocol(protocol)
-                self.selected_listbox.insert(tk.END, protocol_name)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已添加 {protocol_name}")
@@ -498,29 +590,109 @@ class MainWindow:
         except (ValueError, KeyError) as e:
             self.status_bar.config(text=f"添加失败: {e}")
 
-    def _on_remove_protocol(self) -> None:
-        """Handle remove protocol action."""
-        selection = self.selected_listbox.curselection()
+    def _on_reset_fields(self) -> None:
+        """Reset all field entries to default values."""
+        if not self.current_protocol_name:
+            return
+
+        # 重新创建字段配置（使用默认值）
+        self._on_protocol_selected()
+        self.status_bar.config(text="字段已重置为默认值")
+
+    def _update_preview(self) -> None:
+        """Update preview panels."""
+        # 更新Scapy命令
+        command = self.builder.get_scapy_command()
+        self.scapy_text.delete("1.0", tk.END)
+        self.scapy_text.insert("1.0", command)
+
+        # 更新结构树
+        self._update_structure_tree()
+
+        # 更新十六进制（如果有报文）
+        if self.builder.get_protocol_count() > 0:
+            packet = self.builder.build_packet()
+            self._update_hex_preview(packet)
+
+    def _update_structure_tree(self) -> None:
+        """Update structure tree with current protocols."""
+        # 清空树
+        for item in self.structure_tree.get_children():
+            self.structure_tree.delete(item)
+
+        # 添加协议节点
+        names = self.builder.get_protocol_names()
+
+        for i, name in enumerate(names):
+            # 创建节点（显示序号和协议名）
+            self.structure_tree.insert(
+                "",
+                "end",
+                text=f"{i+1}. {name}",
+                values=(name,),
+            )
+
+    def _update_hex_preview(self, packet: bytes) -> None:
+        """Update hex preview."""
+        self.hex_text.delete("1.0", tk.END)
+
+        lines = []
+        for i in range(0, len(packet), 16):
+            chunk = packet[i : i + 16]
+            hex_part = " ".join(f"{b:02X}" for b in chunk)
+            lines.append(f"{i:04X}: {hex_part}")
+
+        self.hex_text.insert("1.0", "\n".join(lines))
+
+    def _update_status_info(self) -> None:
+        """Update status information tab."""
+        self.status_info_text.config(state="normal")
+        self.status_info_text.delete("1.0", tk.END)
+
+        packet_len = self.builder.get_packet_length()
+        protocol_count = self.builder.get_protocol_count()
+
+        info = f"就绪\n报文长度: {packet_len} 字节\n协议数量: {protocol_count}"
+        self.status_info_text.insert("1.0", info)
+        self.status_info_text.config(state="disabled")
+
+    def _show_tree_context_menu(self, event: tk.Event) -> None:
+        """Show context menu for structure tree."""
+        item = self.structure_tree.identify_row(event.y)
+        if item:
+            self.structure_tree.selection_set(item)
+
+            menu = tk.Menu(self.root, tearoff=0)
+            menu.add_command(label="删除", command=self._on_delete_from_tree)
+            menu.add_command(label="上移", command=self._on_move_up)
+            menu.add_command(label="下移", command=self._on_move_down)
+            menu.post(event.x_root, event.y_root)
+
+    def _on_delete_from_tree(self) -> None:
+        """Delete selected protocol from tree."""
+        selection = self.structure_tree.selection()
         if not selection:
             return
 
-        protocol_name = self.selected_listbox.get(selection[0])
-        try:
-            self.builder.remove_protocol(protocol_name)
-            self.selected_listbox.delete(selection[0])
-            self._update_preview()
-            self._update_status_info()
-            self.status_bar.config(text=f"已删除 {protocol_name}")
-        except ValueError:
-            self.status_bar.config(text=f"删除失败: {protocol_name}")
+        item = self.structure_tree.item(selection[0])
+        protocol_name = item["values"][0] if item["values"] else ""
+
+        if protocol_name:
+            try:
+                self.builder.remove_protocol(protocol_name)
+                self._update_preview()
+                self._update_status_info()
+                self.status_bar.config(text=f"已删除 {protocol_name}")
+            except ValueError:
+                pass
 
     def _on_move_up(self) -> None:
-        """Handle move up action."""
+        """Move protocol up in the list."""
         # TODO: 实现协议上移功能
         self.status_bar.config(text="上移功能待实现")
 
     def _on_move_down(self) -> None:
-        """Handle move down action."""
+        """Move protocol down in the list."""
         # TODO: 实现协议下移功能
         self.status_bar.config(text="下移功能待实现")
 
@@ -542,7 +714,6 @@ class MainWindow:
             return
 
         packet = self.builder.build_packet()
-        # 复制十六进制字符串到剪贴板
         hex_str = packet.hex()
         self.root.clipboard_clear()
         self.root.clipboard_append(hex_str)
@@ -550,14 +721,12 @@ class MainWindow:
 
     def _on_export_packet(self) -> None:
         """Handle export packet action."""
-        # TODO: 实现导出功能
         self.status_bar.config(text="导出功能待实现")
 
     def _on_clear(self) -> None:
         """Handle clear action."""
         self.builder.clear()
-        self.selected_listbox.delete(0, tk.END)
-        self.structure_text.delete("1.0", tk.END)
+        self.structure_tree.delete(*self.structure_tree.get_children())
         self.hex_text.delete("1.0", tk.END)
         self.scapy_text.delete("1.0", tk.END)
         self._update_status_info()
@@ -565,12 +734,10 @@ class MainWindow:
 
     def _on_save_config(self) -> None:
         """Handle save config action."""
-        # TODO: 实现保存配置功能
         self.status_bar.config(text="保存配置功能待实现")
 
     def _on_load_config(self) -> None:
         """Handle load config action."""
-        # TODO: 实现加载配置功能
         self.status_bar.config(text="加载配置功能待实现")
 
     def _on_new(self) -> None:
@@ -594,57 +761,8 @@ class MainWindow:
         """Handle about action."""
         messagebox.showinfo(
             "关于",
-            "PktGen - 报文构造工具\n\n"
-            "版本: 0.1.0\n"
+            "PktGen - 报文构造工具 v2.0\n\n"
+            "全新布局设计\n"
             "使用 Python + Tkinter 开发\n"
             "支持 VXLAN、GRE、IP-in-IP 隧道协议",
         )
-
-    def _update_preview(self) -> None:
-        """Update preview panels."""
-        # 更新结构预览
-        names = self.builder.get_protocol_names()
-        self.structure_text.delete("1.0", tk.END)
-
-        if names:
-            # 显示树状结构
-            indent = "  "
-            lines = []
-            for i, name in enumerate(names):
-                prefix = indent * i + ("└─ " if i > 0 else "")
-                lines.append(f"{prefix}{name}")
-            self.structure_text.insert("1.0", "\n".join(lines))
-
-        # 更新Scapy命令
-        command = self.builder.get_scapy_command()
-        self.scapy_text.delete("1.0", tk.END)
-        self.scapy_text.insert("1.0", command)
-
-    def _update_hex_preview(self, packet: bytes) -> None:
-        """Update hex preview.
-
-        Args:
-            packet: Packet bytes to display.
-        """
-        self.hex_text.delete("1.0", tk.END)
-
-        # 格式化十六进制显示
-        lines = []
-        for i in range(0, len(packet), 16):
-            chunk = packet[i : i + 16]
-            hex_part = " ".join(f"{b:02X}" for b in chunk)
-            lines.append(f"{i:04X}: {hex_part}")
-
-        self.hex_text.insert("1.0", "\n".join(lines))
-
-    def _update_status_info(self) -> None:
-        """Update status information tab."""
-        self.status_info_text.config(state="normal")
-        self.status_info_text.delete("1.0", tk.END)
-
-        packet_len = self.builder.get_packet_length()
-        protocol_count = self.builder.get_protocol_count()
-
-        info = f"就绪\n报文长度: {packet_len}字节\n协议数量: {protocol_count}"
-        self.status_info_text.insert("1.0", info)
-        self.status_info_text.config(state="disabled")
