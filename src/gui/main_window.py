@@ -189,7 +189,7 @@ class MainWindow:
 
         # 协议树
         tree_frame = ttk.Frame(panel)
-        tree_frame.grid(row=1, column=0, sticky="nsew")
+        tree_frame.grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
         tree_frame.columnconfigure(0, weight=1)
         tree_frame.rowconfigure(0, weight=1)
 
@@ -252,7 +252,7 @@ class MainWindow:
 
         # Canvas区域
         canvas_frame = ttk.Frame(panel)
-        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
+        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         canvas_frame.columnconfigure(0, weight=1)
         canvas_frame.rowconfigure(0, weight=1)
 
@@ -331,7 +331,7 @@ class MainWindow:
         left_frame.rowconfigure(0, weight=1)
 
         tree_frame = ttk.Frame(left_frame)
-        tree_frame.grid(row=0, column=0, sticky="nsew")
+        tree_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         tree_frame.columnconfigure(0, weight=1)
         tree_frame.rowconfigure(0, weight=1)
 
@@ -371,7 +371,7 @@ class MainWindow:
         right_frame.rowconfigure(0, weight=1)
 
         text_frame = ttk.Frame(right_frame)
-        text_frame.grid(row=0, column=0, sticky="nsew")
+        text_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         text_frame.columnconfigure(0, weight=1)
         text_frame.rowconfigure(0, weight=1)
 
