@@ -26,10 +26,13 @@ class TestEthernetProtocol:
         assert "00:11:22:33:44:55" in cmd
 
     def test_encapsulate(self) -> None:
-        """Test encapsulation."""
+        """Test encapsulation returns correct binary format."""
         eth = EthernetProtocol()
         result = eth.encapsulate(b"data")
-        assert result.startswith(b"ETHER:")
+        # Ethernet header is 14 bytes (6 dst MAC + 6 src MAC + 2 ethertype)
+        assert len(result) == 14 + 4  # header + "data"
+        # Check ethertype (bytes 12-13) is 0x0800 (IPv4)
+        assert result[12:14] == b"\x08\x00"
 
 
 class TestIPProtocol:

@@ -102,35 +102,46 @@ class MainWindow:
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
 
-        # 1. 主容器使用垂直PanedWindow
-        self.main_paned = ttk.PanedWindow(self.root, orient="vertical")
-        self.main_paned.pack(fill="both", expand=True)
+        # 1. 主容器 - 使用Frame而不是直接pack PanedWindow
+        main_container = ttk.Frame(self.root)
+        main_container.pack(fill="both", expand=True)
+        main_container.columnconfigure(0, weight=1)
+        main_container.rowconfigure(0, weight=1)
 
-        # 2. 上方区域 - 水平PanedWindow（协议选择 + 字段配置）
+        # 2. 主PanedWindow (垂直)
+        self.main_paned = ttk.PanedWindow(main_container, orient="vertical")
+        self.main_paned.grid(row=0, column=0, sticky="nsew")
+
+        # 3. 上方区域 - 水平PanedWindow
         self.top_paned = ttk.PanedWindow(self.main_paned, orient="horizontal")
         self.main_paned.add(self.top_paned, weight=3)
 
-        # 3. 中间区域 - 水平PanedWindow（预览左右分栏）
+        # 4. 中间区域 - 水平PanedWindow
         self.preview_paned = ttk.PanedWindow(self.main_paned, orient="horizontal")
         self.main_paned.add(self.preview_paned, weight=2)
 
-        # 4. 下方区域 - 固定框架
+        # 5. 下方区域 - 使用Frame填满宽度
         self.bottom_frame = ttk.Frame(self.main_paned)
         self.main_paned.add(self.bottom_frame, weight=1)
 
-        # 5. 创建各面板
+        # 配置bottom_frame填满
+        self.bottom_frame.columnconfigure(0, weight=1)
+        self.bottom_frame.rowconfigure(0, weight=1)
+        self.bottom_frame.rowconfigure(1, weight=0)
+
+        # 6. 创建各面板
         self._create_protocol_selection_panel()
         self._create_field_config_panel()
         self._create_preview_panel()
         self._create_bottom_panel()
 
-        # 6. 设置初始分割位置
+        # 7. 设置初始分割位置
         self.root.after(100, self._set_initial_sash_positions)
 
-        # 7. 绑定窗口大小改变事件，同步面板宽度
+        # 8. 绑定窗口大小改变事件
         self.root.bind("<Configure>", self._on_window_configure)
 
-        # 8. 初始化默认协议
+        # 9. 初始化默认协议
         self._on_protocol_selected()
 
     def _on_window_configure(self, event: tk.Event | None = None) -> None:
@@ -141,12 +152,8 @@ class MainWindow:
     def _sync_panel_widths(self) -> None:
         """Sync preview panel width with top panel."""
         try:
-            # 获取上方区域的总宽度
             top_width = self.top_paned.winfo_width()
-            preview_width = self.preview_paned.winfo_width()
-
-            # 如果宽度差异较大，调整预览区的分割位置
-            if top_width > 0 and abs(top_width - preview_width) > 10:
+            if top_width > 0:
                 # 预览区分割条在中间位置
                 self.preview_paned.sashpos(0, top_width // 2)
         except tk.TclError:
@@ -155,10 +162,7 @@ class MainWindow:
     def _set_initial_sash_positions(self) -> None:
         """Set initial sash positions after window is rendered."""
         try:
-            # 上方区域：左侧220px
             self.top_paned.sashpos(0, 220)
-
-            # 预览区：中间位置，与上方区域同宽
             top_width = self.top_paned.winfo_width()
             if top_width > 0:
                 self.preview_paned.sashpos(0, top_width // 2)
@@ -170,7 +174,6 @@ class MainWindow:
         panel = ttk.LabelFrame(self.top_paned, text="协议选择区", padding="5")
         self.top_paned.add(panel, weight=1)
 
-        # 使用grid布局
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(1, weight=1)
 
@@ -181,7 +184,7 @@ class MainWindow:
         self.protocol_search.bind("<FocusIn>", self._on_search_focus)
         self.protocol_search.bind("<KeyRelease>", self._filter_protocols)
 
-        # 协议树（带滚动条）
+        # 协议树
         tree_frame = ttk.Frame(panel)
         tree_frame.grid(row=1, column=0, sticky="nsew")
         tree_frame.columnconfigure(0, weight=1)
@@ -203,25 +206,19 @@ class MainWindow:
         self.protocol_tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
 
-        # 绑定鼠标滚轮（只绑定到Treeview，不使用bind_all）
         self.protocol_tree.bind(
             "<MouseWheel>",
             lambda e: self.protocol_tree.yview_scroll(int(-1 * (e.delta / 120)), "units"),
         )
 
-        # 填充协议树
         self._populate_protocol_tree()
-
-        # 绑定选择事件
         self.protocol_tree.bind("<<TreeviewSelect>>", self._on_protocol_selected)
 
     def _populate_protocol_tree(self) -> None:
         """Populate protocol tree with all protocols."""
-        # 清除现有项
         for item in self.protocol_tree.get_children():
             self.protocol_tree.delete(item)
 
-        # 添加分层节点
         for layer_name, protocols in self.protocols_by_layer.items():
             layer_node = self.protocol_tree.insert(
                 "",
@@ -238,7 +235,6 @@ class MainWindow:
                     tags=("protocol",),
                 )
 
-        # 配置标签样式
         self.protocol_tree.tag_configure("layer", font=("Microsoft YaHei", 10, "bold"))
         self.protocol_tree.tag_configure("protocol", font=("Microsoft YaHei", 10))
 
@@ -247,30 +243,45 @@ class MainWindow:
         panel = ttk.LabelFrame(self.top_paned, text="字段配置区", padding="5")
         self.top_paned.add(panel, weight=3)
 
-        # 使用grid布局替代pack，更好地控制布局
         panel.columnconfigure(0, weight=1)
-        panel.rowconfigure(0, weight=1)  # Canvas区域可扩展
-        panel.rowconfigure(1, weight=0)  # 按钮区固定高度
+        panel.rowconfigure(0, weight=1)
+        panel.rowconfigure(1, weight=0)
 
-        # 可滚动区域（Canvas）
+        # Canvas区域
         canvas_frame = ttk.Frame(panel)
         canvas_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         canvas_frame.columnconfigure(0, weight=1)
         canvas_frame.rowconfigure(0, weight=1)
 
         self.field_canvas = tk.Canvas(canvas_frame, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(
+        self.scrollbar = ttk.Scrollbar(
             canvas_frame,
             orient="vertical",
             command=self.field_canvas.yview,
         )
         self.field_frame = ttk.Frame(self.field_canvas)
 
-        # 配置Canvas滚动
-        self.field_frame.bind(
-            "<Configure>",
-            lambda e: self.field_canvas.configure(scrollregion=self.field_canvas.bbox("all")),
-        )
+        # 关键修复：只在需要时显示滚动条
+        def update_scrollregion(event: object = None) -> None:
+            """Update scroll region and show/hide scrollbar as needed."""
+            self.field_canvas.update_idletasks()
+            bbox = self.field_canvas.bbox("all")
+            if bbox:
+                content_height = bbox[3] - bbox[1]
+                canvas_height = self.field_canvas.winfo_height()
+
+                if content_height > canvas_height:
+                    # 内容超出，显示滚动条
+                    self.field_canvas.configure(scrollregion=bbox)
+                    self.scrollbar.grid(row=0, column=1, sticky="ns")
+                else:
+                    # 内容未超出，隐藏滚动条
+                    self.scrollbar.grid_remove()
+                    # 重置滚动位置
+                    self.field_canvas.yview_moveto(0)
+
+        self.field_frame.bind("<Configure>", update_scrollregion)
+        self.field_canvas.bind("<Configure>", update_scrollregion)
 
         self.canvas_window = self.field_canvas.create_window(
             (0, 0),
@@ -278,29 +289,25 @@ class MainWindow:
             anchor="nw",
         )
 
-        # Canvas大小改变时调整内容宽度
         self.field_canvas.bind("<Configure>", self._on_canvas_configure)
-
-        # 绑定鼠标滚轮（只绑定到Canvas，不使用bind_all）
         self.field_canvas.bind(
             "<MouseWheel>",
             lambda e: self.field_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
         )
 
-        self.field_canvas.configure(yscrollcommand=scrollbar.set)
+        self.field_canvas.configure(yscrollcommand=self.scrollbar.set)
 
         self.field_canvas.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
+        # 初始时隐藏滚动条
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.scrollbar.grid_remove()
 
-        # 配置 field_frame 的 grid 权重
         self.field_frame.columnconfigure(1, weight=1)
         self.field_frame.columnconfigure(3, weight=1)
 
-        # 底部按钮区 - 使用grid固定在底部
+        # 按钮区
         button_frame = ttk.Frame(panel)
         button_frame.grid(row=1, column=0, sticky="ew", padx=5, pady=(10, 5))
-
-        # 配置按钮区最小高度，防止被压缩
         button_frame.grid_propagate(False)
         button_frame.configure(height=45)
 
@@ -316,7 +323,6 @@ class MainWindow:
             command=self._on_reset_fields,
         ).pack(side="left")
 
-        # 初始化字段存储
         self.field_entries: dict[str, tk.Entry] = {}
 
     def _on_canvas_configure(self, event: tk.Event | None = None) -> None:
@@ -326,7 +332,7 @@ class MainWindow:
 
     def _create_preview_panel(self) -> None:
         """Create preview panel with left-right split."""
-        # 左栏 - 协议结构
+        # 左栏
         left_frame = ttk.LabelFrame(
             self.preview_paned,
             text="协议结构预览",
@@ -334,7 +340,6 @@ class MainWindow:
         )
         self.preview_paned.add(left_frame, weight=1)
 
-        # 使用grid布局
         left_frame.columnconfigure(0, weight=1)
         left_frame.rowconfigure(0, weight=1)
 
@@ -361,16 +366,13 @@ class MainWindow:
         self.structure_tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
 
-        # 绑定鼠标滚轮
         self.structure_tree.bind(
             "<MouseWheel>",
             lambda e: self.structure_tree.yview_scroll(int(-1 * (e.delta / 120)), "units"),
         )
-
-        # 绑定右键菜单
         self.structure_tree.bind("<Button-3>", self._show_tree_context_menu)
 
-        # 右栏 - 十六进制预览
+        # 右栏
         right_frame = ttk.LabelFrame(
             self.preview_paned,
             text="十六进制预览",
@@ -378,7 +380,6 @@ class MainWindow:
         )
         self.preview_paned.add(right_frame, weight=1)
 
-        # 使用grid布局
         right_frame.columnconfigure(0, weight=1)
         right_frame.rowconfigure(0, weight=1)
 
@@ -389,7 +390,7 @@ class MainWindow:
 
         self.hex_text = tk.Text(
             text_frame,
-            font=("Consolas", 10),  # 增大字体
+            font=("Consolas", 10),
             wrap="none",
             height=8,
         )
@@ -414,37 +415,43 @@ class MainWindow:
 
     def _create_bottom_panel(self) -> None:
         """Create bottom panel with tabs and buttons."""
-        # 标签页控件
+        # 关键修复：使用grid填满bottom_frame
         self.tab_control = ttk.Notebook(self.bottom_frame)
-        self.tab_control.pack(fill="both", expand=True, padx=5, pady=5)
+        self.tab_control.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
 
         # Scapy命令标签页
         self.scapy_tab = ttk.Frame(self.tab_control)
         self.tab_control.add(self.scapy_tab, text="Scapy命令")
 
+        self.scapy_tab.columnconfigure(0, weight=1)
+        self.scapy_tab.rowconfigure(0, weight=1)
+
         self.scapy_text = tk.Text(
             self.scapy_tab,
             height=3,
-            font=("Consolas", 10),  # 增大字体
+            font=("Consolas", 10),
         )
-        self.scapy_text.pack(fill="both", expand=True, padx=5, pady=5)
+        self.scapy_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
 
         # 状态信息标签页
         self.status_tab = ttk.Frame(self.tab_control)
         self.tab_control.add(self.status_tab, text="状态信息")
 
+        self.status_tab.columnconfigure(0, weight=1)
+        self.status_tab.rowconfigure(0, weight=1)
+
         self.status_info_text = tk.Text(
             self.status_tab,
             height=3,
-            font=("Consolas", 10),  # 增大字体
+            font=("Consolas", 10),
         )
-        self.status_info_text.pack(fill="both", expand=True, padx=5, pady=5)
+        self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         self.status_info_text.insert("1.0", "就绪\n报文长度: 0字节\n协议数量: 0")
         self.status_info_text.config(state="disabled")
 
-        # 按钮区域（水平排列）
+        # 按钮区域
         button_frame = ttk.Frame(self.bottom_frame)
-        button_frame.pack(fill="x", padx=5, pady=5)
+        button_frame.grid(row=1, column=0, sticky="ew", padx=5, pady=5)
 
         buttons = [
             ("生成报文", self._on_build_packet),
@@ -472,8 +479,6 @@ class MainWindow:
         )
         self.status_bar.pack(side="bottom", fill="x")
 
-    # ==================== 事件处理方法 ====================
-
     def _on_search_focus(self, event: tk.Event | None = None) -> None:
         """Handle search box focus."""
         if self.protocol_search.get() == "🔍 搜索协议...":
@@ -484,11 +489,9 @@ class MainWindow:
         search_text = self.protocol_search.get().lower()
 
         if search_text in ["", "🔍 搜索协议..."]:
-            # 显示所有
             self._populate_protocol_tree()
             return
 
-        # 清除并重新填充（只显示匹配的）
         for item in self.protocol_tree.get_children():
             self.protocol_tree.delete(item)
 
@@ -518,16 +521,13 @@ class MainWindow:
         item = self.protocol_tree.item(selection[0])
         protocol_name = item["text"]
 
-        # 检查是否是协议节点（不是分层节点）
         if protocol_name in ["链路层", "网络层", "传输层", "隧道层"]:
             return
 
-        # 清除之前的字段配置
         for widget in self.field_frame.winfo_children():
             widget.destroy()
         self.field_entries.clear()
 
-        # 根据协议类型创建字段配置
         if protocol_name == "Ethernet":
             self._create_ethernet_fields()
         elif protocol_name == "IP":
@@ -542,11 +542,10 @@ class MainWindow:
         self.current_protocol_name = protocol_name
 
     def _layout_fields(self, fields: list[tuple[str, str, str]]) -> None:
-        """Layout fields dynamically (1 or 2 columns based on count)."""
+        """Layout fields dynamically."""
         n = len(fields)
 
         if n <= 4:
-            # 单列布局
             for i, (label_text, key, default) in enumerate(fields):
                 ttk.Label(self.field_frame, text=label_text).grid(
                     row=i, column=0, sticky="w", pady=3, padx=5
@@ -556,10 +555,7 @@ class MainWindow:
                 entry.grid(row=i, column=1, sticky="ew", pady=3, padx=5)
                 self.field_entries[key] = entry
         else:
-            # 双列布局
             mid = (n + 1) // 2
-
-            # 左列
             for i, (label_text, key, default) in enumerate(fields[:mid]):
                 ttk.Label(self.field_frame, text=label_text).grid(
                     row=i, column=0, sticky="w", pady=3, padx=5
@@ -569,7 +565,6 @@ class MainWindow:
                 entry.grid(row=i, column=1, sticky="ew", pady=3, padx=5)
                 self.field_entries[key] = entry
 
-            # 右列
             for i, (label_text, key, default) in enumerate(fields[mid:]):
                 ttk.Label(self.field_frame, text=label_text).grid(
                     row=i, column=2, sticky="w", pady=3, padx=5
@@ -676,37 +671,26 @@ class MainWindow:
         """Reset all field entries to default values."""
         if not self.current_protocol_name:
             return
-
-        # 重新创建字段配置（使用默认值）
         self._on_protocol_selected()
         self.status_bar.config(text="字段已重置为默认值")
 
     def _update_preview(self) -> None:
         """Update preview panels."""
-        # 更新Scapy命令
         command = self.builder.get_scapy_command()
         self.scapy_text.delete("1.0", tk.END)
         self.scapy_text.insert("1.0", command)
-
-        # 更新结构树
         self._update_structure_tree()
-
-        # 更新十六进制（如果有报文）
         if self.builder.get_protocol_count() > 0:
             packet = self.builder.build_packet()
             self._update_hex_preview(packet)
 
     def _update_structure_tree(self) -> None:
         """Update structure tree with current protocols."""
-        # 清空树
         for item in self.structure_tree.get_children():
             self.structure_tree.delete(item)
 
-        # 添加协议节点
         names = self.builder.get_protocol_names()
-
         for i, name in enumerate(names):
-            # 创建节点（显示序号和协议名）
             self.structure_tree.insert(
                 "",
                 "end",
@@ -717,23 +701,19 @@ class MainWindow:
     def _update_hex_preview(self, packet: bytes) -> None:
         """Update hex preview."""
         self.hex_text.delete("1.0", tk.END)
-
         lines = []
         for i in range(0, len(packet), 16):
             chunk = packet[i : i + 16]
             hex_part = " ".join(f"{b:02X}" for b in chunk)
             lines.append(f"{i:04X}: {hex_part}")
-
         self.hex_text.insert("1.0", "\n".join(lines))
 
     def _update_status_info(self) -> None:
         """Update status information tab."""
         self.status_info_text.config(state="normal")
         self.status_info_text.delete("1.0", tk.END)
-
         packet_len = self.builder.get_packet_length()
         protocol_count = self.builder.get_protocol_count()
-
         info = f"就绪\n报文长度: {packet_len} 字节\n协议数量: {protocol_count}"
         self.status_info_text.insert("1.0", info)
         self.status_info_text.config(state="disabled")
@@ -743,7 +723,6 @@ class MainWindow:
         item = self.structure_tree.identify_row(event.y)
         if item:
             self.structure_tree.selection_set(item)
-
             menu = tk.Menu(self.root, tearoff=0)
             menu.add_command(label="删除", command=self._on_delete_from_tree)
             menu.add_command(label="上移", command=self._on_move_up)
@@ -755,10 +734,8 @@ class MainWindow:
         selection = self.structure_tree.selection()
         if not selection:
             return
-
         item = self.structure_tree.item(selection[0])
         protocol_name = item["values"][0] if item["values"] else ""
-
         if protocol_name:
             try:
                 self.builder.remove_protocol(protocol_name)
@@ -770,12 +747,10 @@ class MainWindow:
 
     def _on_move_up(self) -> None:
         """Move protocol up in the list."""
-        # TODO: 实现协议上移功能
         self.status_bar.config(text="上移功能待实现")
 
     def _on_move_down(self) -> None:
         """Move protocol down in the list."""
-        # TODO: 实现协议下移功能
         self.status_bar.config(text="下移功能待实现")
 
     def _on_build_packet(self) -> None:
@@ -783,7 +758,6 @@ class MainWindow:
         if self.builder.get_protocol_count() == 0:
             self.status_bar.config(text="请先添加协议")
             return
-
         packet = self.builder.build_packet()
         self._update_hex_preview(packet)
         self._update_status_info()
@@ -794,7 +768,6 @@ class MainWindow:
         if self.builder.get_protocol_count() == 0:
             self.status_bar.config(text="无报文可复制")
             return
-
         packet = self.builder.build_packet()
         hex_str = packet.hex()
         self.root.clipboard_clear()
