@@ -375,10 +375,10 @@ class MainWindow:
         # Use a monospace font available on all platforms
         self.hex_text = tk.Text(
             text_frame,
-            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
+            font=("Menlo", 10),
             wrap="none",
             height=8,
-            tabs=("48", "96"),  # Set tab stops for alignment
+            tabs="48",  # Set tab stop for alignment
         )
         h_scrollbar = ttk.Scrollbar(
             text_frame,
@@ -415,7 +415,7 @@ class MainWindow:
         self.scapy_text = tk.Text(
             self.scapy_tab,
             height=3,
-            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
+            font=("Menlo", 10),
             wrap="none",
         )
         self.scapy_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
@@ -432,7 +432,7 @@ class MainWindow:
         self.status_info_text = tk.Text(
             self.status_tab,
             height=3,
-            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
+            font=("Menlo", 10),
             wrap="none",
         )
         self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
