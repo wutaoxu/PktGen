@@ -1,4 +1,4 @@
-"""Main window implementation for PktGen - v2.0 Layout."""
+"""Main window implementation for PktGen - v2.0 Layout (Fixed)."""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -45,9 +45,32 @@ class MainWindow:
             },
         }
 
+        # 配置ttk样式 - 增大字体
+        self._configure_styles()
+
         self._create_menu()
         self._create_main_layout()
         self._create_status_bar()
+
+    def _configure_styles(self) -> None:
+        """Configure ttk styles with larger fonts."""
+        style = ttk.Style()
+
+        # 增大LabelFrame标题字体
+        style.configure("TLabelframe.Label", font=("Microsoft YaHei", 11, "bold"))
+
+        # Treeview字体
+        style.configure("Treeview", font=("Microsoft YaHei", 10))
+        style.configure("Treeview.Heading", font=("Microsoft YaHei", 10, "bold"))
+
+        # 按钮字体
+        style.configure("TButton", font=("Microsoft YaHei", 10))
+
+        # 标签字体
+        style.configure("TLabel", font=("Microsoft YaHei", 10))
+
+        # Entry字体
+        style.configure("TEntry", font=("Microsoft YaHei", 10))
 
     def _create_menu(self) -> None:
         """Create application menu."""
@@ -104,39 +127,65 @@ class MainWindow:
         # 6. 设置初始分割位置
         self.root.after(100, self._set_initial_sash_positions)
 
-        # 7. 初始化默认协议
+        # 7. 绑定窗口大小改变事件，同步面板宽度
+        self.root.bind("<Configure>", self._on_window_configure)
+
+        # 8. 初始化默认协议
         self._on_protocol_selected()
+
+    def _on_window_configure(self, event: tk.Event | None = None) -> None:
+        """Handle window resize to sync panel widths."""
+        if event and event.widget == self.root:
+            self._sync_panel_widths()
+
+    def _sync_panel_widths(self) -> None:
+        """Sync preview panel width with top panel."""
+        try:
+            # 获取上方区域的总宽度
+            top_width = self.top_paned.winfo_width()
+            preview_width = self.preview_paned.winfo_width()
+
+            # 如果宽度差异较大，调整预览区的分割位置
+            if top_width > 0 and abs(top_width - preview_width) > 10:
+                # 预览区分割条在中间位置
+                self.preview_paned.sashpos(0, top_width // 2)
+        except tk.TclError:
+            pass
 
     def _set_initial_sash_positions(self) -> None:
         """Set initial sash positions after window is rendered."""
         try:
-            # 上方区域：左侧200px
+            # 上方区域：左侧220px
             self.top_paned.sashpos(0, 220)
-            # 预览区：中间位置
-            width = self.preview_paned.winfo_width()
-            if width > 0:
-                self.preview_paned.sashpos(0, width // 2)
+
+            # 预览区：中间位置，与上方区域同宽
+            top_width = self.top_paned.winfo_width()
+            if top_width > 0:
+                self.preview_paned.sashpos(0, top_width // 2)
         except tk.TclError:
-            pass  # PanedWindow not ready yet
+            pass
 
     def _create_protocol_selection_panel(self) -> None:
         """Create protocol selection panel with tree view."""
         panel = ttk.LabelFrame(self.top_paned, text="协议选择区", padding="5")
         self.top_paned.add(panel, weight=1)
 
-        # 搜索框
-        search_frame = ttk.Frame(panel)
-        search_frame.pack(fill="x", pady=(0, 5))
+        # 使用grid布局
+        panel.columnconfigure(0, weight=1)
+        panel.rowconfigure(1, weight=1)
 
-        self.protocol_search = ttk.Entry(search_frame)
-        self.protocol_search.pack(fill="x")
+        # 搜索框
+        self.protocol_search = ttk.Entry(panel, font=("Microsoft YaHei", 10))
+        self.protocol_search.grid(row=0, column=0, sticky="ew", pady=(0, 5))
         self.protocol_search.insert(0, "🔍 搜索协议...")
         self.protocol_search.bind("<FocusIn>", self._on_search_focus)
         self.protocol_search.bind("<KeyRelease>", self._filter_protocols)
 
         # 协议树（带滚动条）
         tree_frame = ttk.Frame(panel)
-        tree_frame.pack(fill="both", expand=True)
+        tree_frame.grid(row=1, column=0, sticky="nsew")
+        tree_frame.columnconfigure(0, weight=1)
+        tree_frame.rowconfigure(0, weight=1)
 
         self.protocol_tree = ttk.Treeview(
             tree_frame,
@@ -151,8 +200,14 @@ class MainWindow:
         )
         self.protocol_tree.configure(yscrollcommand=scrollbar.set)
 
-        self.protocol_tree.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        self.protocol_tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+
+        # 绑定鼠标滚轮（只绑定到Treeview，不使用bind_all）
+        self.protocol_tree.bind(
+            "<MouseWheel>",
+            lambda e: self.protocol_tree.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+        )
 
         # 填充协议树
         self._populate_protocol_tree()
@@ -184,17 +239,24 @@ class MainWindow:
                 )
 
         # 配置标签样式
-        self.protocol_tree.tag_configure("layer", font=("Helvetica", 9, "bold"))
-        self.protocol_tree.tag_configure("protocol", font=("Helvetica", 9))
+        self.protocol_tree.tag_configure("layer", font=("Microsoft YaHei", 10, "bold"))
+        self.protocol_tree.tag_configure("protocol", font=("Microsoft YaHei", 10))
 
     def _create_field_config_panel(self) -> None:
         """Create field configuration panel with scrolling and buttons."""
         panel = ttk.LabelFrame(self.top_paned, text="字段配置区", padding="5")
         self.top_paned.add(panel, weight=3)
 
+        # 使用grid布局替代pack，更好地控制布局
+        panel.columnconfigure(0, weight=1)
+        panel.rowconfigure(0, weight=1)  # Canvas区域可扩展
+        panel.rowconfigure(1, weight=0)  # 按钮区固定高度
+
         # 可滚动区域（Canvas）
         canvas_frame = ttk.Frame(panel)
-        canvas_frame.pack(fill="both", expand=True)
+        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        canvas_frame.columnconfigure(0, weight=1)
+        canvas_frame.rowconfigure(0, weight=1)
 
         self.field_canvas = tk.Canvas(canvas_frame, highlightthickness=0)
         scrollbar = ttk.Scrollbar(
@@ -219,27 +281,28 @@ class MainWindow:
         # Canvas大小改变时调整内容宽度
         self.field_canvas.bind("<Configure>", self._on_canvas_configure)
 
-        self.field_canvas.configure(yscrollcommand=scrollbar.set)
-
-        # 鼠标滚轮支持
-        self.field_canvas.bind_all(
+        # 绑定鼠标滚轮（只绑定到Canvas，不使用bind_all）
+        self.field_canvas.bind(
             "<MouseWheel>",
-            lambda e: self.field_canvas.yview_scroll(
-                int(-1 * (e.delta / 120)),
-                "units",
-            ),
+            lambda e: self.field_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
         )
 
-        self.field_canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        self.field_canvas.configure(yscrollcommand=scrollbar.set)
+
+        self.field_canvas.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
 
         # 配置 field_frame 的 grid 权重
         self.field_frame.columnconfigure(1, weight=1)
         self.field_frame.columnconfigure(3, weight=1)
 
-        # 底部按钮区
+        # 底部按钮区 - 使用grid固定在底部
         button_frame = ttk.Frame(panel)
-        button_frame.pack(fill="x", pady=(10, 0))
+        button_frame.grid(row=1, column=0, sticky="ew", padx=5, pady=(10, 5))
+
+        # 配置按钮区最小高度，防止被压缩
+        button_frame.grid_propagate(False)
+        button_frame.configure(height=45)
 
         ttk.Button(
             button_frame,
@@ -271,8 +334,14 @@ class MainWindow:
         )
         self.preview_paned.add(left_frame, weight=1)
 
+        # 使用grid布局
+        left_frame.columnconfigure(0, weight=1)
+        left_frame.rowconfigure(0, weight=1)
+
         tree_frame = ttk.Frame(left_frame)
-        tree_frame.pack(fill="both", expand=True)
+        tree_frame.grid(row=0, column=0, sticky="nsew")
+        tree_frame.columnconfigure(0, weight=1)
+        tree_frame.rowconfigure(0, weight=1)
 
         self.structure_tree = ttk.Treeview(
             tree_frame,
@@ -289,8 +358,14 @@ class MainWindow:
         )
         self.structure_tree.configure(yscrollcommand=scrollbar.set)
 
-        self.structure_tree.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        self.structure_tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+
+        # 绑定鼠标滚轮
+        self.structure_tree.bind(
+            "<MouseWheel>",
+            lambda e: self.structure_tree.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+        )
 
         # 绑定右键菜单
         self.structure_tree.bind("<Button-3>", self._show_tree_context_menu)
@@ -303,12 +378,18 @@ class MainWindow:
         )
         self.preview_paned.add(right_frame, weight=1)
 
+        # 使用grid布局
+        right_frame.columnconfigure(0, weight=1)
+        right_frame.rowconfigure(0, weight=1)
+
         text_frame = ttk.Frame(right_frame)
-        text_frame.pack(fill="both", expand=True)
+        text_frame.grid(row=0, column=0, sticky="nsew")
+        text_frame.columnconfigure(0, weight=1)
+        text_frame.rowconfigure(0, weight=1)
 
         self.hex_text = tk.Text(
             text_frame,
-            font=("Consolas", 9),
+            font=("Consolas", 10),  # 增大字体
             wrap="none",
             height=8,
         )
@@ -327,9 +408,9 @@ class MainWindow:
             yscrollcommand=v_scrollbar.set,
         )
 
-        self.hex_text.pack(side="left", fill="both", expand=True)
-        v_scrollbar.pack(side="right", fill="y")
-        h_scrollbar.pack(side="bottom", fill="x")
+        self.hex_text.grid(row=0, column=0, sticky="nsew")
+        v_scrollbar.grid(row=0, column=1, sticky="ns")
+        h_scrollbar.grid(row=1, column=0, sticky="ew")
 
     def _create_bottom_panel(self) -> None:
         """Create bottom panel with tabs and buttons."""
@@ -344,7 +425,7 @@ class MainWindow:
         self.scapy_text = tk.Text(
             self.scapy_tab,
             height=3,
-            font=("Consolas", 10),
+            font=("Consolas", 10),  # 增大字体
         )
         self.scapy_text.pack(fill="both", expand=True, padx=5, pady=5)
 
@@ -355,7 +436,7 @@ class MainWindow:
         self.status_info_text = tk.Text(
             self.status_tab,
             height=3,
-            font=("Consolas", 10),
+            font=("Consolas", 10),  # 增大字体
         )
         self.status_info_text.pack(fill="both", expand=True, padx=5, pady=5)
         self.status_info_text.insert("1.0", "就绪\n报文长度: 0字节\n协议数量: 0")
@@ -387,6 +468,7 @@ class MainWindow:
             text="就绪",
             relief=tk.SUNKEN,
             anchor="w",
+            font=("Microsoft YaHei", 10),
         )
         self.status_bar.pack(side="bottom", fill="x")
 
