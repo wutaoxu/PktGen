@@ -1,0 +1,200 @@
+{
+  "version": "1.0",
+  "templates": [
+    {
+      "id": "arp_request",
+      "name": "ARP请求",
+      "category": "网络诊断",
+      "description": "标准ARP请求报文，用于查询MAC地址",
+      "protocols": [
+        {
+          "name": "Ethernet",
+          "fields": {
+            "src": "00:11:22:33:44:55",
+            "dst": "ff:ff:ff:ff:ff:ff",
+            "type": "0x0806"
+          }
+        },
+        {
+          "name": "ARP",
+          "fields": {
+            "hwtype": "0x1",
+            "ptype": "0x0800",
+            "hwlen": 6,
+            "plen": 4,
+            "op": 1,
+            "hwsrc": "00:11:22:33:44:55",
+            "psrc": "192.168.1.100",
+            "hwdst": "00:00:00:00:00:00",
+            "pdst": "192.168.1.1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ping_request",
+      "name": "Ping请求",
+      "category": "网络诊断",
+      "description": "ICMP Echo Request报文",
+      "protocols": [
+        {
+          "name": "Ethernet",
+          "fields": {
+            "src": "00:11:22:33:44:55",
+            "dst": "aa:bb:cc:dd:ee:ff",
+            "type": "0x0800"
+          }
+        },
+        {
+          "name": "IP",
+          "fields": {
+            "version": 4,
+            "ihl": 5,
+            "tos": 0,
+            "id": 1,
+            "flags": 0,
+            "frag": 0,
+            "ttl": 64,
+            "proto": 1,
+            "src": "192.168.1.100",
+            "dst": "192.168.1.1"
+          }
+        },
+        {
+          "name": "ICMP",
+          "fields": {
+            "type": 8,
+            "code": 0,
+            "id": 1234,
+            "seq": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "http_get",
+      "name": "HTTP GET请求",
+      "category": "应用层",
+      "description": "标准HTTP GET请求报文",
+      "protocols": [
+        {
+          "name": "Ethernet",
+          "fields": {
+            "src": "00:11:22:33:44:55",
+            "dst": "aa:bb:cc:dd:ee:ff",
+            "type": "0x0800"
+          }
+        },
+        {
+          "name": "IP",
+          "fields": {
+            "version": 4,
+            "ihl": 5,
+            "tos": 0,
+            "id": 1,
+            "flags": 0,
+            "frag": 0,
+            "ttl": 64,
+            "proto": 6,
+            "src": "192.168.1.100",
+            "dst": "203.0.113.1"
+          }
+        },
+        {
+          "name": "TCP",
+          "fields": {
+            "sport": 54321,
+            "dport": 80,
+            "seq": 0,
+            "ack": 0,
+            "flags": "S",
+            "window": 65535
+          }
+        }
+      ]
+    },
+    {
+      "id": "dns_query",
+      "name": "DNS查询",
+      "category": "应用层",
+      "description": "DNS A记录查询报文",
+      "protocols": [
+        {
+          "name": "Ethernet",
+          "fields": {
+            "src": "00:11:22:33:44:55",
+            "dst": "aa:bb:cc:dd:ee:ff",
+            "type": "0x0800"
+          }
+        },
+        {
+          "name": "IP",
+          "fields": {
+            "version": 4,
+            "ihl": 5,
+            "tos": 0,
+            "id": 1,
+            "flags": 0,
+            "frag": 0,
+            "ttl": 64,
+            "proto": 17,
+            "src": "192.168.1.100",
+            "dst": "8.8.8.8"
+          }
+        },
+        {
+          "name": "UDP",
+          "fields": {
+            "sport": 12345,
+            "dport": 53
+          }
+        }
+      ]
+    },
+    {
+      "id": "vxlan_encap",
+      "name": "VXLAN封装",
+      "category": "隧道",
+      "description": "VXLAN隧道封装报文",
+      "protocols": [
+        {
+          "name": "Ethernet",
+          "fields": {
+            "src": "00:11:22:33:44:55",
+            "dst": "aa:bb:cc:dd:ee:ff",
+            "type": "0x0800"
+          }
+        },
+        {
+          "name": "IP",
+          "fields": {
+            "version": 4,
+            "ihl": 5,
+            "tos": 0,
+            "id": 1,
+            "flags": 0,
+            "frag": 0,
+            "ttl": 64,
+            "proto": 17,
+            "src": "10.0.0.1",
+            "dst": "10.0.0.2"
+          }
+        },
+        {
+          "name": "UDP",
+          "fields": {
+            "sport": 4789,
+            "dport": 4789
+          }
+        },
+        {
+          "name": "VXLAN",
+          "fields": {
+            "flags": 8,
+            "vni": 100
+          }
+        }
+      ]
+    }
+  ]
+}
