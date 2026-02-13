@@ -416,9 +416,9 @@ class MainWindow:
             self.scapy_tab,
             height=3,
             font=("Menlo", 10),
-            wrap="none",
+            wrap="char",
         )
-        self.scapy_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        self.scapy_text.grid(row=0, column=0, sticky="nsew")
         self.scapy_tab.grid_columnconfigure(0, weight=1)
         self.scapy_tab.grid_rowconfigure(0, weight=1)
 
