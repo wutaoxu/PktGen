@@ -56,6 +56,9 @@ class MainWindow:
         """Configure ttk styles with larger fonts."""
         style = ttk.Style()
 
+        # 移除Notebook默认边距
+        style.configure("TNotebook", padding=0)
+
         # 增大LabelFrame标题字体
         style.configure("TLabelframe.Label", font=("Microsoft YaHei", 11, "bold"))
 
@@ -171,7 +174,7 @@ class MainWindow:
 
     def _create_protocol_selection_panel(self) -> None:
         """Create protocol selection panel with tree view."""
-        panel = ttk.LabelFrame(self.top_paned, text="协议选择区", padding="5")
+        panel = ttk.LabelFrame(self.top_paned, text="协议选择区", padding="0")
         self.top_paned.add(panel, weight=1)
 
         panel.columnconfigure(0, weight=1)
@@ -240,7 +243,7 @@ class MainWindow:
 
     def _create_field_config_panel(self) -> None:
         """Create field configuration panel with scrolling and buttons."""
-        panel = ttk.LabelFrame(self.top_paned, text="字段配置区", padding="5")
+        panel = ttk.LabelFrame(self.top_paned, text="字段配置区", padding="0")
         self.top_paned.add(panel, weight=3)
 
         panel.columnconfigure(0, weight=1)
@@ -249,7 +252,7 @@ class MainWindow:
 
         # Canvas区域
         canvas_frame = ttk.Frame(panel)
-        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
         canvas_frame.columnconfigure(0, weight=1)
         canvas_frame.rowconfigure(0, weight=1)
 
@@ -301,7 +304,7 @@ class MainWindow:
 
         # 按钮区
         button_frame = ttk.Frame(panel)
-        button_frame.grid(row=1, column=0, sticky="ew", padx=5, pady=(10, 5))
+        button_frame.grid(row=1, column=0, sticky="ew", padx=0, pady=(5, 0))
         button_frame.grid_propagate(False)
         button_frame.configure(height=45)
 
@@ -330,7 +333,7 @@ class MainWindow:
         left_frame = ttk.LabelFrame(
             self.preview_paned,
             text="协议结构预览",
-            padding="5",
+            padding="0",
         )
         self.preview_paned.add(left_frame, weight=1)
 
@@ -370,7 +373,7 @@ class MainWindow:
         right_frame = ttk.LabelFrame(
             self.preview_paned,
             text="十六进制预览",
-            padding="5",
+            padding="0",
         )
         self.preview_paned.add(right_frame, weight=1)
 
@@ -445,7 +448,7 @@ class MainWindow:
             font=("Menlo", 10),
             wrap="none",
         )
-        self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
         self.status_tab.grid_columnconfigure(0, weight=1)
         self.status_tab.grid_rowconfigure(0, weight=1)
         self.status_info_text.insert("1.0", "就绪\n报文长度: 0字节\n协议数量: 0")
@@ -453,7 +456,7 @@ class MainWindow:
 
         # 按钮区域
         button_frame = ttk.Frame(self.bottom_frame)
-        button_frame.grid(row=1, column=0, sticky="ew", padx=5, pady=5)
+        button_frame.grid(row=1, column=0, sticky="ew", padx=0, pady=(5, 0))
 
         buttons = [
             ("生成报文", self._on_build_packet),
@@ -741,7 +744,7 @@ class MainWindow:
         item = self.structure_tree.item(selection[0])
         values = item.get("values", [])
         if len(values) >= 2:
-            index = values[0]
+            index = int(values[0])
             protocol_name = values[1]
             try:
                 self.builder.remove_protocol_by_index(index)
@@ -759,7 +762,7 @@ class MainWindow:
         item = self.structure_tree.item(selection[0])
         values = item.get("values", [])
         if len(values) >= 2:
-            index = values[0]
+            index = int(values[0])
             protocol_name = values[1]
             try:
                 self.builder.move_protocol_by_index(index, -1)
@@ -777,7 +780,7 @@ class MainWindow:
         item = self.structure_tree.item(selection[0])
         values = item.get("values", [])
         if len(values) >= 2:
-            index = values[0]
+            index = int(values[0])
             protocol_name = values[1]
             try:
                 self.builder.move_protocol_by_index(index, 1)
