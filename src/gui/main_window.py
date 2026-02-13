@@ -261,26 +261,12 @@ class MainWindow:
         )
         self.field_frame = ttk.Frame(self.field_canvas)
 
-        # 关键修复：只在需要时显示滚动条
-        def update_scrollregion(event: object = None) -> None:
-            """Update scroll region and show/hide scrollbar as needed."""
-            self.field_canvas.update_idletasks()
-            bbox = self.field_canvas.bbox("all")
-            if bbox:
-                content_height = bbox[3] - bbox[1]
-                canvas_height = self.field_canvas.winfo_height()
+        # 设置滚动区域
+        def on_frame_configure(event: object = None) -> None:
+            """Reset the scroll region to encompass the inner frame."""
+            self.field_canvas.configure(scrollregion=self.field_canvas.bbox("all"))
 
-                if content_height > canvas_height:
-                    # 内容超出，显示滚动条
-                    self.field_canvas.configure(scrollregion=bbox)
-                    self.scrollbar.grid(row=0, column=1, sticky="ns")
-                else:
-                    # 内容未超出，隐藏滚动条
-                    self.scrollbar.grid_remove()
-                    # 重置滚动位置
-                    self.field_canvas.yview_moveto(0)
-
-        self.field_frame.bind("<Configure>", update_scrollregion)
+        self.field_frame.bind("<Configure>", on_frame_configure)
 
         self.canvas_window = self.field_canvas.create_window(
             (0, 0),
@@ -429,6 +415,7 @@ class MainWindow:
             self.scapy_tab,
             height=3,
             font=("Consolas", 10),
+            width=0,  # Allow text widget to expand to fill available width
         )
         self.scapy_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
 
@@ -443,6 +430,7 @@ class MainWindow:
             self.status_tab,
             height=3,
             font=("Consolas", 10),
+            width=0,  # Allow text widget to expand to fill available width
         )
         self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         self.status_info_text.insert("1.0", "就绪\n报文长度: 0字节\n协议数量: 0")
@@ -698,18 +686,17 @@ class MainWindow:
             )
 
     def _update_hex_preview(self, packet: bytes) -> None:
-        """Update hex preview with aligned bytes."""
+        """Update hex preview with aligned bytes using fixed width columns."""
         self.hex_text.delete("1.0", tk.END)
         lines = []
         for i in range(0, len(packet), 16):
             chunk = packet[i : i + 16]
-            hex_bytes = [f"{b:02X}" for b in chunk]
-            hex_part = " ".join(hex_bytes)
-            # Pad with spaces to align all rows to 16 bytes
-            padding_needed = 16 - len(chunk)
-            if padding_needed > 0:
-                hex_part += "   " * padding_needed
-            lines.append(f"{i:04X}: {hex_part}")
+            # Create fixed-width hex columns: each byte takes exactly 3 chars (XX + space)
+            hex_parts = [f"{b:02X} " for b in chunk]
+            hex_str = "".join(hex_parts)
+            # Pad to exactly 48 chars (16 bytes * 3 chars each)
+            hex_str = hex_str.ljust(48)
+            lines.append(f"{i:04X}: {hex_str}")
         self.hex_text.insert("1.0", "\n".join(lines))
 
     def _update_status_info(self) -> None:
