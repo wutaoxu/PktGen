@@ -121,7 +121,8 @@ class TestApp:
         print(f"Adding {self.current_protocol} with values: {values}")
         
         # Create protocol (simplified - just print for now)
-        from src.core.protocol.ethernet import EthernetProtocol, IPProtocol, TCPProtocol, UDPProtocol, VXLANProtocol
+        from src.core.protocol.ethernet import EthernetProtocol, IPProtocol, TCPProtocol, UDPProtocol
+        from src.core.protocol.vxlan import VXLANProtocol
         
         protocol = None
         try:
@@ -149,7 +150,7 @@ class TestApp:
             self.msg_label.pack(pady=50)
             self.add_btn.configure(state='disabled')
             self.reset_btn.configure(state='disabled')
-            self.search_var.set('🔍 搜索协议...')
+            self.protocol_selector.search_var.set('🔍 搜索协议...')
     
     def _on_reset_fields(self):
         """Reset fields to defaults."""

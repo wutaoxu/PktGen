@@ -1,4 +1,9 @@
 {
-  "version": "1.0",
-  "protocols": []
+  "protocols": [
+    {
+      "name": "Ethernet",
+      "last_used": "",
+      "use_count": 1
+    }
+  ]
 }
