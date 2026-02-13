@@ -101,3 +101,28 @@ class PacketBuilder:
             Total length of the packet in bytes.
         """
         return len(self.build_packet())
+
+    def move_protocol(self, protocol_name: str, direction: int) -> None:
+        """Move a protocol up or down in the list.
+
+        Args:
+            protocol_name: Name of the protocol to move.
+            direction: -1 to move up, 1 to move down.
+
+        Raises:
+            ValueError: If protocol is not found or cannot be moved.
+        """
+        for i, protocol in enumerate(self.protocols):
+            if protocol.name == protocol_name:
+                new_index = i + direction
+                if new_index < 0:
+                    raise ValueError(f"Protocol {protocol_name} is already at the top")
+                if new_index >= len(self.protocols):
+                    raise ValueError(f"Protocol {protocol_name} is already at the bottom")
+                # Swap protocols
+                self.protocols[i], self.protocols[new_index] = (
+                    self.protocols[new_index],
+                    self.protocols[i],
+                )
+                return
+        raise ValueError(f"Protocol {protocol_name} not found")

@@ -281,7 +281,6 @@ class MainWindow:
                     self.field_canvas.yview_moveto(0)
 
         self.field_frame.bind("<Configure>", update_scrollregion)
-        self.field_canvas.bind("<Configure>", update_scrollregion)
 
         self.canvas_window = self.field_canvas.create_window(
             (0, 0),
@@ -699,12 +698,17 @@ class MainWindow:
             )
 
     def _update_hex_preview(self, packet: bytes) -> None:
-        """Update hex preview."""
+        """Update hex preview with aligned bytes."""
         self.hex_text.delete("1.0", tk.END)
         lines = []
         for i in range(0, len(packet), 16):
             chunk = packet[i : i + 16]
-            hex_part = " ".join(f"{b:02X}" for b in chunk)
+            hex_bytes = [f"{b:02X}" for b in chunk]
+            hex_part = " ".join(hex_bytes)
+            # Pad with spaces to align all rows to 16 bytes
+            padding_needed = 16 - len(chunk)
+            if padding_needed > 0:
+                hex_part += "   " * padding_needed
             lines.append(f"{i:04X}: {hex_part}")
         self.hex_text.insert("1.0", "\n".join(lines))
 
@@ -747,11 +751,35 @@ class MainWindow:
 
     def _on_move_up(self) -> None:
         """Move protocol up in the list."""
-        self.status_bar.config(text="上移功能待实现")
+        selection = self.structure_tree.selection()
+        if not selection:
+            return
+        item = self.structure_tree.item(selection[0])
+        protocol_name = item["values"][0] if item["values"] else ""
+        if protocol_name:
+            try:
+                self.builder.move_protocol(protocol_name, -1)
+                self._update_preview()
+                self._update_status_info()
+                self.status_bar.config(text=f"已将 {protocol_name} 上移")
+            except ValueError as e:
+                self.status_bar.config(text=str(e))
 
     def _on_move_down(self) -> None:
         """Move protocol down in the list."""
-        self.status_bar.config(text="下移功能待实现")
+        selection = self.structure_tree.selection()
+        if not selection:
+            return
+        item = self.structure_tree.item(selection[0])
+        protocol_name = item["values"][0] if item["values"] else ""
+        if protocol_name:
+            try:
+                self.builder.move_protocol(protocol_name, 1)
+                self._update_preview()
+                self._update_status_info()
+                self.status_bar.config(text=f"已将 {protocol_name} 下移")
+            except ValueError as e:
+                self.status_bar.config(text=str(e))
 
     def _on_build_packet(self) -> None:
         """Handle build packet action."""

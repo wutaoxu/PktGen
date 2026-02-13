@@ -151,3 +151,53 @@ class TestPacketBuilder:
         packet = builder.build_packet()
         # VXLAN header (8 bytes) + inner protocol
         assert len(packet) == 8 + 6  # "Inner:" = 6 bytes
+
+    def test_move_protocol_up(self) -> None:
+        """Test moving protocol up in the list."""
+        builder = PacketBuilder()
+        builder.add_protocol(MockProtocol("Ether"))
+        builder.add_protocol(MockProtocol("IP"))
+        builder.add_protocol(MockProtocol("TCP"))
+
+        builder.move_protocol("IP", -1)
+
+        names = builder.get_protocol_names()
+        assert names == ["IP", "Ether", "TCP"]
+
+    def test_move_protocol_down(self) -> None:
+        """Test moving protocol down in the list."""
+        builder = PacketBuilder()
+        builder.add_protocol(MockProtocol("Ether"))
+        builder.add_protocol(MockProtocol("IP"))
+        builder.add_protocol(MockProtocol("TCP"))
+
+        builder.move_protocol("IP", 1)
+
+        names = builder.get_protocol_names()
+        assert names == ["Ether", "TCP", "IP"]
+
+    def test_move_protocol_already_at_top(self) -> None:
+        """Test moving protocol up when already at top raises error."""
+        builder = PacketBuilder()
+        builder.add_protocol(MockProtocol("Ether"))
+        builder.add_protocol(MockProtocol("IP"))
+
+        with pytest.raises(ValueError, match="already at the top"):
+            builder.move_protocol("Ether", -1)
+
+    def test_move_protocol_already_at_bottom(self) -> None:
+        """Test moving protocol down when already at bottom raises error."""
+        builder = PacketBuilder()
+        builder.add_protocol(MockProtocol("Ether"))
+        builder.add_protocol(MockProtocol("IP"))
+
+        with pytest.raises(ValueError, match="already at the bottom"):
+            builder.move_protocol("IP", 1)
+
+    def test_move_protocol_not_found(self) -> None:
+        """Test moving non-existent protocol raises error."""
+        builder = PacketBuilder()
+        builder.add_protocol(MockProtocol("Ether"))
+
+        with pytest.raises(ValueError, match="Protocol NonExistent not found"):
+            builder.move_protocol("NonExistent", -1)
