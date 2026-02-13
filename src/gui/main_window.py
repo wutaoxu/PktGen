@@ -264,20 +264,10 @@ class MainWindow:
         )
         self.field_frame = ttk.Frame(self.field_canvas)
 
-        # 设置滚动区域 - 只在内容超过canvas高度时才启用滚动
+        # 设置滚动区域
         def on_frame_configure(event: object = None) -> None:
-            """Reset the scroll region and disable scroll if content fits."""
-            self.field_canvas.update_idletasks()
-            bbox = self.field_canvas.bbox("all")
-            if bbox:
-                content_height = bbox[3] - bbox[1]
-                canvas_height = self.field_canvas.winfo_height()
-                if content_height > canvas_height:
-                    self.field_canvas.configure(scrollregion=bbox)
-                    self.field_canvas.bind("<MouseWheel>", self._on_mousewheel)
-                else:
-                    self.field_canvas.configure(scrollregion=(0, 0, 0, 0))
-                    self.field_canvas.unbind("<MouseWheel>")
+            """Reset the scroll region to encompass the inner frame."""
+            self.field_canvas.configure(scrollregion=self.field_canvas.bbox("all"))
 
         self.field_frame.bind("<Configure>", on_frame_configure)
 
@@ -700,7 +690,7 @@ class MainWindow:
                 "",
                 "end",
                 text=f"{i+1}. {name}",
-                values=(i, name),  # Store index and name
+                values=(name,),
             )
 
     def _update_hex_preview(self, packet: bytes) -> None:
@@ -742,12 +732,10 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        values = item.get("values", [])
-        if len(values) >= 2:
-            index = int(values[0])
-            protocol_name = values[1]
+        protocol_name = item["values"][0] if item["values"] else ""
+        if protocol_name:
             try:
-                self.builder.remove_protocol_by_index(index)
+                self.builder.remove_protocol(protocol_name)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已删除 {protocol_name}")
@@ -760,12 +748,10 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        values = item.get("values", [])
-        if len(values) >= 2:
-            index = int(values[0])
-            protocol_name = values[1]
+        protocol_name = item["values"][0] if item["values"] else ""
+        if protocol_name:
             try:
-                self.builder.move_protocol_by_index(index, -1)
+                self.builder.move_protocol(protocol_name, -1)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已将 {protocol_name} 上移")
@@ -778,12 +764,10 @@ class MainWindow:
         if not selection:
             return
         item = self.structure_tree.item(selection[0])
-        values = item.get("values", [])
-        if len(values) >= 2:
-            index = int(values[0])
-            protocol_name = values[1]
+        protocol_name = item["values"][0] if item["values"] else ""
+        if protocol_name:
             try:
-                self.builder.move_protocol_by_index(index, 1)
+                self.builder.move_protocol(protocol_name, 1)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已将 {protocol_name} 下移")
@@ -858,7 +842,3 @@ class MainWindow:
             "使用 Python + Tkinter 开发\n"
             "支持 VXLAN、GRE、IP-in-IP 隧道协议",
         )
-
-    def _on_mousewheel(self, event: tk.Event) -> None:
-        """Handle mouse wheel scrolling for field canvas."""
-        self.field_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")

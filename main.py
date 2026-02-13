@@ -11,9 +11,6 @@ def main() -> None:
     root.title("PktGen - 报文构造工具")
     root.geometry("1200x800")
 
-    # 移除默认的窗口内边距
-    root.configure(padx=0, pady=0)
-
     # 设置最小窗口大小
     root.minsize(1000, 600)
 
