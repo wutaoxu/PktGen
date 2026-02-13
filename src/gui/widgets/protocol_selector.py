@@ -46,7 +46,7 @@ class ProtocolSelector(ttk.Frame):
         
         # Search entry
         self.search_var = tk.StringVar()
-        self.search_var.trace('w', lambda *args: self._on_search_change())
+        self.search_var.trace_add('write', lambda *args: self._on_search_change())
         self.search_entry = ttk.Entry(
             top_frame,
             textvariable=self.search_var,
