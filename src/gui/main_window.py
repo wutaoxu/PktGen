@@ -283,9 +283,8 @@ class MainWindow:
         self.field_canvas.configure(yscrollcommand=self.scrollbar.set)
 
         self.field_canvas.grid(row=0, column=0, sticky="nsew")
-        # 初始时隐藏滚动条
+        # 滚动条始终显示，避免抖动
         self.scrollbar.grid(row=0, column=1, sticky="ns")
-        self.scrollbar.grid_remove()
 
         self.field_frame.columnconfigure(1, weight=1)
         self.field_frame.columnconfigure(3, weight=1)
@@ -373,11 +372,13 @@ class MainWindow:
         text_frame.columnconfigure(0, weight=1)
         text_frame.rowconfigure(0, weight=1)
 
+        # Use a monospace font available on all platforms
         self.hex_text = tk.Text(
             text_frame,
-            font=("Consolas", 10),
+            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
             wrap="none",
             height=8,
+            tabs=("48", "96"),  # Set tab stops for alignment
         )
         h_scrollbar = ttk.Scrollbar(
             text_frame,
@@ -414,10 +415,12 @@ class MainWindow:
         self.scapy_text = tk.Text(
             self.scapy_tab,
             height=3,
-            font=("Consolas", 10),
-            width=0,  # Allow text widget to expand to fill available width
+            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
+            wrap="none",
         )
         self.scapy_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        self.scapy_tab.grid_columnconfigure(0, weight=1)
+        self.scapy_tab.grid_rowconfigure(0, weight=1)
 
         # 状态信息标签页
         self.status_tab = ttk.Frame(self.tab_control)
@@ -429,10 +432,12 @@ class MainWindow:
         self.status_info_text = tk.Text(
             self.status_tab,
             height=3,
-            font=("Consolas", 10),
-            width=0,  # Allow text widget to expand to fill available width
+            font=["Menlo", "DejaVu Sans Mono", "Courier New", "monospace"],
+            wrap="none",
         )
         self.status_info_text.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        self.status_tab.grid_columnconfigure(0, weight=1)
+        self.status_tab.grid_rowconfigure(0, weight=1)
         self.status_info_text.insert("1.0", "就绪\n报文长度: 0字节\n协议数量: 0")
         self.status_info_text.config(state="disabled")
 
@@ -686,17 +691,15 @@ class MainWindow:
             )
 
     def _update_hex_preview(self, packet: bytes) -> None:
-        """Update hex preview with aligned bytes using fixed width columns."""
+        """Update hex preview with aligned bytes using tabs."""
         self.hex_text.delete("1.0", tk.END)
         lines = []
         for i in range(0, len(packet), 16):
             chunk = packet[i : i + 16]
-            # Create fixed-width hex columns: each byte takes exactly 3 chars (XX + space)
-            hex_parts = [f"{b:02X} " for b in chunk]
-            hex_str = "".join(hex_parts)
-            # Pad to exactly 48 chars (16 bytes * 3 chars each)
-            hex_str = hex_str.ljust(48)
-            lines.append(f"{i:04X}: {hex_str}")
+            # Use tabs for perfect alignment regardless of character width
+            hex_parts = [f"{b:02X}" for b in chunk]
+            hex_str = " ".join(hex_parts)
+            lines.append(f"{i:04X}:\t{hex_str}")
         self.hex_text.insert("1.0", "\n".join(lines))
 
     def _update_status_info(self) -> None:
