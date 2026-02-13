@@ -83,6 +83,9 @@ class MainWindow:
         # ========== 下方区域：Scapy命令区（标签页）+ 按钮 ==========
         self._create_bottom_panel(main_frame)
 
+        # 初始化默认协议的字段配置
+        self._on_protocol_selected()
+
     def _create_protocol_selection_panel(self, parent: ttk.Frame) -> None:
         """Create protocol selection panel with combobox dropdown."""
         panel = ttk.LabelFrame(parent, text="协议选择区", padding="5")
@@ -131,8 +134,12 @@ class MainWindow:
         self.protocol_combobox.pack(fill="x", pady=(0, 10))
         self.protocol_combobox.bind("<<ComboboxSelected>>", self._on_protocol_selected)
 
-        # 初始化协议列表
-        self._update_protocol_list()
+        # 初始化协议列表（但不触发字段更新，因为field_frame还未创建）
+        layer = self.layer_var.get()
+        protocols = list(self.protocols_by_layer.get(layer, {}).keys())
+        self.protocol_combobox["values"] = protocols
+        if protocols:
+            self.protocol_combobox.set(protocols[0])
 
         # 分隔线
         ttk.Separator(panel, orient="horizontal").pack(fill="x", pady=10)
