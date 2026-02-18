@@ -15,7 +15,7 @@ from src.core.protocol.ethernet import (
 from src.core.protocol.validator import ProtocolValidator
 from src.core.protocol.vxlan import VXLANProtocol
 from src.gui.drag_manager import DragManager
-from src.gui.field_generator import FieldGenerator
+from src.gui.fields import FieldManager
 from src.gui.template_manager import TemplateManager
 from src.gui.widgets.protocol_selector import ProtocolSelector
 
@@ -33,8 +33,8 @@ class MainWindow:
         self.builder = PacketBuilder()
         self.current_protocol_name: str = ""
 
-        # Field generator
-        self.field_generator = FieldGenerator(config_dir="src/config")
+        # Field manager (refactored from FieldGenerator)
+        self.field_manager = FieldManager(config_dir="src/config")
         self.field_widgets: dict = {}
 
         # Action history for undo/redo
@@ -498,7 +498,7 @@ class MainWindow:
             widget.destroy()
 
         # Generate fields dynamically
-        self.field_widgets = self.field_generator.generate_fields(
+        self.field_widgets = self.field_manager.generate_fields(
             protocol_name, self.field_content_frame
         )
 
@@ -518,7 +518,7 @@ class MainWindow:
 
         try:
             # Collect field values
-            field_values = self.field_generator.collect_values()
+            field_values = self.field_manager.collect_values()
 
             protocol: BaseProtocol | None = None
 
@@ -565,7 +565,7 @@ class MainWindow:
         """Reset all field entries to default values."""
         if not self.current_protocol_name:
             return
-        self.field_generator.reset_to_defaults(self.current_protocol_name)
+        self.field_manager.reset_to_defaults(self.current_protocol_name)
         self.status_bar.config(text="字段已重置为默认值")
 
     def _clear_field_configuration(self) -> None:
