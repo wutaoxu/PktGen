@@ -15,12 +15,12 @@ class TestEthernetProtocol:
         """Test creating Ethernet with defaults."""
         eth = EthernetProtocol()
         assert eth.name == "Ethernet"
-        assert eth.fields["src_mac"] == "00:00:00:00:00:00"
-        assert eth.fields["dst_mac"] == "00:00:00:00:00:00"
+        assert eth.fields["src"] == "00:11:22:33:44:55"
+        assert eth.fields["dst"] == "ff:ff:ff:ff:ff:ff"
 
     def test_scapy_command(self) -> None:
         """Test Scapy command generation."""
-        eth = EthernetProtocol(src_mac="00:11:22:33:44:55")
+        eth = EthernetProtocol(src="00:11:22:33:44:55")
         cmd = eth.to_scapy_command()
         assert "Ether" in cmd
         assert "00:11:22:33:44:55" in cmd
@@ -31,7 +31,7 @@ class TestEthernetProtocol:
         result = eth.encapsulate(b"data")
         # Ethernet header is 14 bytes (6 dst MAC + 6 src MAC + 2 ethertype)
         assert len(result) == 14 + 4  # header + "data"
-        # Check ethertype (bytes 12-13) is 0x0800 (IPv4)
+        # Check ethertype (bytes 12-13) - default is 0x0800 (2048, IPv4)
         assert result[12:14] == b"\x08\x00"
 
 
@@ -42,7 +42,7 @@ class TestIPProtocol:
         """Test creating IP with defaults."""
         ip = IPProtocol()
         assert ip.name == "IP"
-        assert ip.fields["src"] == "0.0.0.0"  # nosec B104 - 测试默认值
+        assert ip.fields["src"] == "192.168.1.100"  # nosec B104 - 测试默认值
 
     def test_scapy_command(self) -> None:
         """Test Scapy command."""

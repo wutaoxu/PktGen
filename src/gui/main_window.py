@@ -12,8 +12,8 @@ from src.core.protocol.ethernet import (
     TCPProtocol,
     UDPProtocol,
 )
-from src.core.protocol.vxlan import VXLANProtocol
 from src.core.protocol.validator import ProtocolValidator
+from src.core.protocol.vxlan import VXLANProtocol
 from src.gui.drag_manager import DragManager
 from src.gui.field_generator import FieldGenerator
 from src.gui.template_manager import TemplateManager
@@ -32,17 +32,17 @@ class MainWindow:
         self.root = root
         self.builder = PacketBuilder()
         self.current_protocol_name: str = ""
-        
+
         # Field generator
-        self.field_generator = FieldGenerator(config_dir='src/config')
+        self.field_generator = FieldGenerator(config_dir="src/config")
         self.field_widgets: dict = {}
-        
+
         # Action history for undo/redo
         self.action_history = ActionHistory(max_history=20)
-        
+
         # Template manager
         self.template_manager = TemplateManager()
-        
+
         # Drag manager for protocol reordering
         self.drag_manager = None
 
@@ -150,7 +150,7 @@ class MainWindow:
         # 3. 上方区域 - 字段配置区（全宽）
         self.field_config_frame = ttk.Frame(self.main_paned)
         self.main_paned.add(self.field_config_frame, weight=3)
-        
+
         # 配置字段配置区
         self.field_config_frame.columnconfigure(0, weight=1)
         self.field_config_frame.rowconfigure(0, weight=1)
@@ -228,7 +228,7 @@ class MainWindow:
         """Create field configuration panel with scrolling and dynamic layout."""
         panel = ttk.LabelFrame(self.field_config_frame, text="字段配置区", padding="0")
         panel.pack(fill="both", expand=True)
-        
+
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(0, weight=1)
         panel.rowconfigure(1, weight=0)
@@ -249,7 +249,7 @@ class MainWindow:
 
         # 设置滚动区域和智能滚动控制
         self._scroll_enabled = False
-        
+
         def update_scrollregion(event: object = None) -> None:
             """Update scroll region and show/hide scrollbar based on content."""
             self.field_canvas.update_idletasks()
@@ -257,7 +257,7 @@ class MainWindow:
             if bbox:
                 content_height = bbox[3] - bbox[1]
                 canvas_height = self.field_canvas.winfo_height()
-                
+
                 if content_height > canvas_height:
                     # 需要滚动
                     self.field_canvas.configure(scrollregion=bbox)
@@ -292,7 +292,7 @@ class MainWindow:
             self.field_content_frame,
             text="请从下方协议结构预览区选择协议",
             font=("Microsoft YaHei", 12),
-            foreground="gray"
+            foreground="gray",
         )
         self.field_hint_label.pack(pady=50)
 
@@ -303,18 +303,12 @@ class MainWindow:
         button_frame.configure(height=45)
 
         self.add_protocol_btn = ttk.Button(
-            button_frame,
-            text="➕ 添加协议",
-            command=self._on_add_protocol,
-            state="disabled"
+            button_frame, text="➕ 添加协议", command=self._on_add_protocol, state="disabled"
         )
         self.add_protocol_btn.pack(side="left", padx=(0, 5))
 
         self.reset_fields_btn = ttk.Button(
-            button_frame,
-            text="🔄 重置字段",
-            command=self._on_reset_fields,
-            state="disabled"
+            button_frame, text="🔄 重置字段", command=self._on_reset_fields, state="disabled"
         )
         self.reset_fields_btn.pack(side="left")
 
@@ -337,7 +331,7 @@ class MainWindow:
             left_frame,
             self.protocols_by_layer,
             on_select_callback=self._on_protocol_selected,
-            config_dir='src/config'
+            config_dir="src/config",
         )
         self.protocol_selector.grid(row=0, column=0, sticky="ew", padx=5, pady=5)
 
@@ -370,11 +364,10 @@ class MainWindow:
             lambda e: self.structure_tree.yview_scroll(int(-1 * (e.delta / 120)), "units"),
         )
         self.structure_tree.bind("<Button-3>", self._show_tree_context_menu)
-        
+
         # Initialize drag manager for protocol reordering
         self.drag_manager = DragManager(
-            self.structure_tree,
-            on_drag_complete=self._on_drag_complete
+            self.structure_tree, on_drag_complete=self._on_drag_complete
         )
         self.drag_manager.enable_drag_drop()
 
@@ -496,24 +489,23 @@ class MainWindow:
     def _on_protocol_selected(self, protocol_name: str) -> None:
         """Handle protocol selection from selector."""
         self.current_protocol_name = protocol_name
-        
+
         # Hide hint, show fields
         self.field_hint_label.pack_forget()
-        
+
         # Clear existing field widgets
         for widget in self.field_content_frame.winfo_children():
             widget.destroy()
-        
+
         # Generate fields dynamically
         self.field_widgets = self.field_generator.generate_fields(
-            protocol_name, 
-            self.field_content_frame
+            protocol_name, self.field_content_frame
         )
-        
+
         # Enable buttons
         self.add_protocol_btn.configure(state="normal")
         self.reset_fields_btn.configure(state="normal")
-        
+
         self.status_bar.config(text=f"已选择 {protocol_name}，请配置字段")
 
     def _on_add_protocol(self) -> None:
@@ -527,7 +519,7 @@ class MainWindow:
         try:
             # Collect field values
             field_values = self.field_generator.collect_values()
-            
+
             protocol: BaseProtocol | None = None
 
             if protocol_name == "Ethernet":
@@ -545,27 +537,24 @@ class MainWindow:
                 # Validate protocol before adding
                 current_names = self.builder.get_protocol_names()
                 is_valid, error_msg = ProtocolValidator.validate_add(current_names, protocol_name)
-                
+
                 if not is_valid:
                     self.status_bar.config(text=f"验证失败: {error_msg}")
                     return
-                
+
                 # Record action for undo
                 self.action_history.add_action(
-                    'add',
-                    protocol_name,
-                    field_values,
-                    len(current_names)
+                    "add", protocol_name, field_values, len(current_names)
                 )
-                
+
                 self.builder.add_protocol(protocol)
                 self._update_preview()
                 self._update_status_info()
                 self.status_bar.config(text=f"已添加 {protocol_name}")
-                
+
                 # Add to recent
                 self.protocol_selector.add_to_recent(protocol_name)
-                
+
                 # Clear field configuration
                 self._clear_field_configuration()
 
@@ -583,18 +572,18 @@ class MainWindow:
         """Clear field configuration panel."""
         self.current_protocol_name = ""
         self.field_widgets.clear()
-        
+
         for widget in self.field_content_frame.winfo_children():
             widget.destroy()
-        
+
         self.field_hint_label = ttk.Label(
             self.field_content_frame,
             text="请从下方协议结构预览区选择协议",
             font=("Microsoft YaHei", 12),
-            foreground="gray"
+            foreground="gray",
         )
         self.field_hint_label.pack(pady=50)
-        
+
         self.add_protocol_btn.configure(state="disabled")
         self.reset_fields_btn.configure(state="disabled")
 
@@ -612,24 +601,24 @@ class MainWindow:
 
     def _build_packet_with_scapy(self) -> bytes | None:
         """Build packet using Scapy for accurate hex preview.
-        
+
         Returns:
             Packet bytes or None if Scapy execution fails.
         """
         try:
-            from scapy.all import Ether, IP, TCP, UDP
-            
+            from scapy.all import IP, TCP, UDP, Ether
+
             # Build packet layer by layer
             scapy_layers = []
             for protocol in self.builder.protocols:
                 layer = None
                 kwargs = {}
-                
+
                 for k, v in protocol.fields.items():
                     # Skip empty strings (auto-calculated fields)
                     if v == "":
                         continue
-                    
+
                     # Convert numeric fields to int
                     if k in ["type", "ttl", "len", "chksum", "sport", "dport", "seq", "ack"]:
                         try:
@@ -641,9 +630,9 @@ class MainWindow:
                         except (ValueError, TypeError):
                             # If conversion fails, skip this field
                             continue
-                    
+
                     kwargs[k] = v
-                
+
                 if protocol.name == "Ethernet":
                     layer = Ether(**kwargs)
                 elif protocol.name == "IP":
@@ -652,10 +641,10 @@ class MainWindow:
                     layer = TCP(**kwargs)
                 elif protocol.name == "UDP":
                     layer = UDP(**kwargs)
-                
+
                 if layer:
                     scapy_layers.append(layer)
-            
+
             if scapy_layers:
                 packet = scapy_layers[0]
                 for layer in scapy_layers[1:]:
@@ -757,19 +746,16 @@ class MainWindow:
             # Record the action for undo
             protocol_name = self.builder.protocols[from_index].name
             self.action_history.add_action(
-                'move',
-                protocol_name,
-                {'from_index': from_index, 'to_index': to_index},
-                from_index
+                "move", protocol_name, {"from_index": from_index, "to_index": to_index}, from_index
             )
-            
+
             # Perform the move
             direction = 1 if to_index > from_index else -1
             steps = abs(to_index - from_index)
             for _ in range(steps):
                 self.builder.move_protocol_by_index(from_index, direction)
                 from_index += direction
-            
+
             self._update_preview()
             self._update_status_info()
             self.status_bar.config(text=f"已移动协议到位置 {to_index + 1}")
@@ -869,36 +855,34 @@ class MainWindow:
         if not self.action_history.can_undo():
             self.status_bar.config(text="没有可撤销的操作")
             return
-        
+
         action = self.action_history.undo()
         if action:
             # Reverse the action
-            if action.action_type == 'add':
+            if action.action_type == "add":
                 # Remove the added protocol
                 self.builder.remove_protocol_by_index(action.index)
-            elif action.action_type == 'remove':
+            elif action.action_type == "remove":
                 # Re-add the removed protocol
                 protocol = self._create_protocol_from_data(
-                    action.protocol_name, 
-                    action.protocol_data
+                    action.protocol_name, action.protocol_data
                 )
                 if protocol:
                     # Insert at original position
                     self.builder.protocols.insert(action.index, protocol)
-            elif action.action_type == 'move':
+            elif action.action_type == "move":
                 # Move back
-                direction = 1 if action.index > action.protocol_data.get('to_index', 0) else -1
+                direction = 1 if action.index > action.protocol_data.get("to_index", 0) else -1
                 self.builder.move_protocol_by_index(action.index, direction)
-            elif action.action_type == 'clear':
+            elif action.action_type == "clear":
                 # Restore all protocols
-                for proto_data in action.protocol_data.get('protocols', []):
+                for proto_data in action.protocol_data.get("protocols", []):
                     protocol = self._create_protocol_from_data(
-                        proto_data['name'],
-                        proto_data['fields']
+                        proto_data["name"], proto_data["fields"]
                     )
                     if protocol:
                         self.builder.add_protocol(protocol)
-            
+
             self._update_preview()
             self._update_status_info()
             desc = self.action_history.get_undo_description()
@@ -909,25 +893,24 @@ class MainWindow:
         if not self.action_history.can_redo():
             self.status_bar.config(text="没有可重做的操作")
             return
-        
+
         action = self.action_history.redo()
         if action:
             # Re-apply the action
-            if action.action_type == 'add':
+            if action.action_type == "add":
                 protocol = self._create_protocol_from_data(
-                    action.protocol_name,
-                    action.protocol_data
+                    action.protocol_name, action.protocol_data
                 )
                 if protocol:
                     self.builder.add_protocol(protocol)
-            elif action.action_type == 'remove':
+            elif action.action_type == "remove":
                 self.builder.remove_protocol_by_index(action.index)
-            elif action.action_type == 'move':
-                direction = action.protocol_data.get('direction', 1)
+            elif action.action_type == "move":
+                direction = action.protocol_data.get("direction", 1)
                 self.builder.move_protocol_by_index(action.index, direction)
-            elif action.action_type == 'clear':
+            elif action.action_type == "clear":
                 self.builder.clear()
-            
+
             self._update_preview()
             self._update_status_info()
             desc = self.action_history.get_redo_description()
@@ -936,13 +919,13 @@ class MainWindow:
     def _create_protocol_from_data(self, name: str, fields: dict):
         """Create protocol instance from saved data."""
         protocol_map = {
-            'Ethernet': EthernetProtocol,
-            'IP': IPProtocol,
-            'TCP': TCPProtocol,
-            'UDP': UDPProtocol,
-            'VXLAN': VXLANProtocol,
+            "Ethernet": EthernetProtocol,
+            "IP": IPProtocol,
+            "TCP": TCPProtocol,
+            "UDP": UDPProtocol,
+            "VXLAN": VXLANProtocol,
         }
-        
+
         protocol_class = protocol_map.get(name)
         if protocol_class:
             try:
@@ -954,46 +937,43 @@ class MainWindow:
     def _populate_template_menu(self, menu: tk.Menu) -> None:
         """Populate template menu with available templates."""
         templates = self.template_manager.get_all_templates()
-        
+
         # Group by category
         categories = {}
         for template in templates:
-            cat = template.get('category', '未分类')
+            cat = template.get("category", "未分类")
             if cat not in categories:
                 categories[cat] = []
             categories[cat].append(template)
-        
+
         # Add templates by category
         for category in sorted(categories.keys()):
             cat_menu = tk.Menu(menu, tearoff=0)
             menu.add_cascade(label=category, menu=cat_menu)
-            
+
             for template in categories[category]:
                 cat_menu.add_command(
-                    label=template.get('name', 'Unknown'),
-                    command=lambda t=template: self._apply_template(t)
+                    label=template.get("name", "Unknown"),
+                    command=lambda t=template: self._apply_template(t),
                 )
 
     def _apply_template(self, template: dict) -> None:
         """Apply a template to the current packet."""
-        template_id = template.get('id')
+        template_id = template.get("id")
         if not template_id:
             return
-        
+
         # Confirm with user
         if self.builder.get_protocol_count() > 0:
-            if not messagebox.askyesno(
-                "应用模板",
-                "当前报文将被清空并应用新模板。是否继续？"
-            ):
+            if not messagebox.askyesno("应用模板", "当前报文将被清空并应用新模板。是否继续？"):
                 return
-        
+
         # Save current state for undo
         self._record_clear_action()
-        
+
         # Apply template
         success = self.template_manager.apply_template(template_id, self.builder)
-        
+
         if success:
             self._update_preview()
             self._update_status_info()
@@ -1007,18 +987,10 @@ class MainWindow:
         protocols_data = []
         for protocol in self.builder.protocols:
             # Get protocol fields from its __dict__
-            fields = {k: v for k, v in protocol.__dict__.items() if not k.startswith('_')}
-            protocols_data.append({
-                'name': protocol.name,
-                'fields': fields
-            })
-        
-        self.action_history.add_action(
-            'clear',
-            'all',
-            {'protocols': protocols_data},
-            0
-        )
+            fields = {k: v for k, v in protocol.__dict__.items() if not k.startswith("_")}
+            protocols_data.append({"name": protocol.name, "fields": fields})
+
+        self.action_history.add_action("clear", "all", {"protocols": protocols_data}, 0)
 
     def _on_copy_protocol(self) -> None:
         """Copy selected protocol."""
@@ -1026,32 +998,27 @@ class MainWindow:
         if not selection:
             self.status_bar.config(text="请先选择一个协议")
             return
-        
+
         item = self.structure_tree.item(selection[0])
         values = item.get("values", [])
         if len(values) < 2:
             return
-        
+
         index = int(values[0])
         protocol_name = values[1]
-        
+
         # Get protocol data
         if index < len(self.builder.protocols):
             protocol = self.builder.protocols[index]
             # Get protocol fields from its __dict__
-            fields = {k: v for k, v in protocol.__dict__.items() if not k.startswith('_')}
-            
+            fields = {k: v for k, v in protocol.__dict__.items() if not k.startswith("_")}
+
             # Create copy
             copied_protocol = self._create_protocol_from_data(protocol_name, fields)
             if copied_protocol:
                 # Record action
-                self.action_history.add_action(
-                    'add',
-                    protocol_name,
-                    fields,
-                    index + 1
-                )
-                
+                self.action_history.add_action("add", protocol_name, fields, index + 1)
+
                 # Insert after original
                 self.builder.protocols.insert(index + 1, copied_protocol)
                 self._update_preview()

@@ -9,7 +9,8 @@ from src.core.protocol.base_protocol import BaseProtocol
 def get_scapy_defaults(protocol_name: str) -> dict:
     """Get Scapy default values for a protocol."""
     try:
-        from scapy.all import Ether, IP, TCP, UDP
+        from scapy.all import IP, TCP, UDP, Ether
+
         if protocol_name == "Ethernet":
             return {f.name: f.default for f in Ether.fields_desc}
         elif protocol_name == "IP":
@@ -59,14 +60,14 @@ class EthernetProtocol(BaseProtocol):
     def to_scapy_command(self) -> str:
         """Generate Scapy command with all explicitly set fields."""
         params = []
-        
+
         for field_name, value in self.fields.items():
             if field_name == "type":
                 # Handle type specially - it's an int but displayed as string in Scapy
                 params.append(f"{field_name}={value}")
             else:
                 params.append(f"{field_name}='{value}'")
-        
+
         if params:
             return f"Ether({', '.join(params)})"
         return "Ether()"
@@ -95,7 +96,7 @@ class IPProtocol(BaseProtocol):
 
     DEFAULTS = {
         "src": "192.168.1.100",
-        "dst": "192.168.1.1", 
+        "dst": "192.168.1.1",
         "ttl": 64,
         "chksum": None,
     }
@@ -138,16 +139,16 @@ class IPProtocol(BaseProtocol):
         """Generate Scapy command with only modified fields (compared to Scapy defaults)."""
         scapy_defaults = get_scapy_defaults("IP")
         params = []
-        
+
         for field_name, value in self.fields.items():
             scapy_default = scapy_defaults.get(field_name)
-            
+
             # Special handling for chksum - always include if explicitly set
             if field_name == "chksum":
                 if value is not None and str(value) != "":
                     params.append(f"chksum={value}")
                 continue
-            
+
             # Compare with Scapy defaults
             if scapy_default is not None:
                 if isinstance(scapy_default, str):
@@ -163,13 +164,13 @@ class IPProtocol(BaseProtocol):
                 # Scapy default is None (e.g., src, dst are None by default)
                 # Include if value is meaningful
                 is_different = bool(value) and str(value) not in ["0.0.0.0", ""]
-            
+
             if is_different:
                 if field_name in ["src", "dst"]:
                     params.append(f"{field_name}='{value}'")
                 else:
                     params.append(f"{field_name}={value}")
-        
+
         if params:
             return f"IP({', '.join(params)})"
         return "IP()"
@@ -183,7 +184,7 @@ class IPProtocol(BaseProtocol):
         flags_offset = 0x4000
         ttl = int(self.fields["ttl"])
         protocol = 6 if data.startswith(b"\x00\x00") else 17
-        
+
         # Use custom checksum if provided
         if "chksum" in self.fields:
             checksum_val = self.fields["chksum"]
@@ -250,10 +251,10 @@ class TCPProtocol(BaseProtocol):
         """Generate Scapy command with only modified fields (compared to Scapy defaults)."""
         scapy_defaults = get_scapy_defaults("TCP")
         params = []
-        
+
         for field_name, value in self.fields.items():
             scapy_default = scapy_defaults.get(field_name)
-            
+
             if scapy_default is not None:
                 if isinstance(scapy_default, int):
                     try:
@@ -264,10 +265,10 @@ class TCPProtocol(BaseProtocol):
                     is_different = str(value) != str(scapy_default)
             else:
                 is_different = bool(value)
-            
+
             if is_different:
                 params.append(f"{field_name}={value}")
-        
+
         if params:
             return f"TCP({', '.join(params)})"
         return "TCP()"
@@ -314,10 +315,10 @@ class UDPProtocol(BaseProtocol):
         """Generate Scapy command with only modified fields (compared to Scapy defaults)."""
         scapy_defaults = get_scapy_defaults("UDP")
         params = []
-        
+
         for field_name, value in self.fields.items():
             scapy_default = scapy_defaults.get(field_name)
-            
+
             if scapy_default is not None:
                 if isinstance(scapy_default, int):
                     try:
@@ -328,10 +329,10 @@ class UDPProtocol(BaseProtocol):
                     is_different = str(value) != str(scapy_default)
             else:
                 is_different = bool(value)
-            
+
             if is_different:
                 params.append(f"{field_name}={value}")
-        
+
         if params:
             return f"UDP({', '.join(params)})"
         return "UDP()"
