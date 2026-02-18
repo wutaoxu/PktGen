@@ -9,6 +9,21 @@
       "name": "Ethernet",
       "last_used": "",
       "use_count": 1
+    },
+    {
+      "name": "TCP",
+      "last_used": "",
+      "use_count": 1
+    },
+    {
+      "name": "VXLAN",
+      "last_used": "",
+      "use_count": 1
+    },
+    {
+      "name": "UDP",
+      "last_used": "",
+      "use_count": 1
     }
   ]
 }

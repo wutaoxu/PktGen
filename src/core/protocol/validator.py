@@ -147,6 +147,9 @@ class ProtocolValidator:
             # Check if same layer, different protocol (conflict)
             existing_layer = cls.PROTOCOL_LAYERS.get(protocol)
             if existing_layer == new_layer and new_layer in [4, 3]:  # Transport or Network layer
+                # VXLAN is a tunnel protocol that runs over UDP, not conflicting with UDP
+                if new_protocol == 'VXLAN' and protocol == 'UDP':
+                    continue  # VXLAN can coexist with UDP
                 # For transport layer, TCP and UDP are mutually exclusive
                 if new_layer == 4 and protocol in ['TCP', 'UDP']:
                     return False, f"传输层已有 {protocol}，不能添加 {new_protocol}"

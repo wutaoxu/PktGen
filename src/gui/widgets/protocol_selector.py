@@ -92,9 +92,12 @@ class ProtocolSelector(ttk.Frame):
             fill='x', padx=5, pady=5
         )
         
-        # Protocol list (Treeview)
+        # Protocol list (Treeview) with fixed max height
         list_frame = ttk.Frame(self.dropdown_frame)
         list_frame.pack(fill='both', expand=True, padx=5, pady=5)
+        list_frame.columnconfigure(0, weight=1)
+        list_frame.rowconfigure(0, weight=1)
+        list_frame.rowconfigure(1, weight=0)
         
         self.tree = ttk.Treeview(
             list_frame,
@@ -102,12 +105,12 @@ class ProtocolSelector(ttk.Frame):
             selectmode='browse',
             height=12
         )
-        self.tree.pack(side='left', fill='both', expand=True)
+        self.tree.grid(row=0, column=0, sticky='nsew')
         
-        # Scrollbar
-        scrollbar = ttk.Scrollbar(list_frame, orient='vertical', command=self.tree.yview)
-        scrollbar.pack(side='right', fill='y')
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        # Treeview Scrollbar
+        tree_scrollbar = ttk.Scrollbar(list_frame, orient='vertical', command=self.tree.yview)
+        tree_scrollbar.grid(row=0, column=1, sticky='ns')
+        self.tree.configure(yscrollcommand=tree_scrollbar.set)
         
         # Bind tree selection
         self.tree.bind('<<TreeviewSelect>>', self._on_tree_select)

@@ -215,12 +215,43 @@ class EnumWidget(ttk.Combobox):
         super().set('')
 
 
-class HexEntryWidget(ValidatedEntry):
-    """Hexadecimal number entry."""
+class HexEntryWidget(ttk.Frame):
+    """Hexadecimal number entry with auto-calculate checkbox."""
     
-    def __init__(self, parent, **kwargs):
-        super().__init__(parent, **kwargs)
-        self.add_validator(self._validate_hex)
+    def __init__(self, parent, auto: bool = False, **kwargs):
+        super().__init__(parent)
+        self.auto_var = tk.BooleanVar(value=auto)
+        
+        # Entry
+        self.entry = ttk.Entry(self, **kwargs)
+        self.entry.pack(side='left', fill='x', expand=True)
+        
+        # Auto calculate checkbox
+        if auto:
+            self.auto_cb = ttk.Checkbutton(
+                self, 
+                text='自动',
+                variable=self.auto_var,
+                command=self._on_auto_toggle
+            )
+            self.auto_cb.pack(side='left', padx=(5, 0))
+            self._on_auto_toggle()
+    
+    def _on_auto_toggle(self):
+        """Toggle entry state based on auto checkbox."""
+        if self.auto_var.get():
+            self.entry.configure(state='disabled')
+        else:
+            self.entry.configure(state='normal')
+    
+    def get(self) -> str:
+        if self.auto_var.get():
+            return ''  # Auto calculated
+        return self.entry.get()
+    
+    def set(self, value: str):
+        self.entry.delete(0, tk.END)
+        self.entry.insert(0, value)
     
     def _validate_hex(self, value: str) -> Tuple[bool, str]:
         """Validate hex format."""

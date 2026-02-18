@@ -13,11 +13,26 @@ from src.gui.widgets.field_widgets import create_field_widget
 class FieldGenerator:
     """Generate protocol field configuration widgets dynamically."""
     
+    # Field name mapping from Scapy to custom protocol classes
+    # Empty mapping means use Scapy field names directly
+    FIELD_NAME_MAPPING = {
+        'Ethernet': {},  # Use Scapy names: src, dst, type
+        'IP': {},  # Use Scapy names directly
+        'TCP': {},  # Use Scapy names directly
+        'UDP': {},  # Use Scapy names directly
+        'VXLAN': {},  # Use Scapy names directly
+    }
+    
     def __init__(self, config_dir: str = 'src/config'):
         self.adapter = ScapyProtocolAdapter()
         self.config_dir = config_dir
         self.user_defaults = self._load_user_defaults()
         self._current_widgets: Dict[str, Any] = {}
+        self._current_protocol = ""
+        self._fields_frame = None
+        self._is_updating = False  # Flag to prevent recursive updates
+        self._resize_after_id = None
+        self._last_width = 0
     
     def _load_user_defaults(self) -> Dict[str, Dict[str, Any]]:
         """Load user-saved default values."""
@@ -41,6 +56,9 @@ class FieldGenerator:
         Returns:
             Dictionary mapping field names to their widgets
         """
+        # Store current protocol name for field mapping
+        self._current_protocol = protocol_name
+        
         # Clear existing widgets
         for widget in parent_frame.winfo_children():
             widget.destroy()
@@ -71,28 +89,101 @@ class FieldGenerator:
         )
         header.pack(fill='x', pady=(0, 10))
         
-        # Create fields
-        fields_frame = ttk.Frame(container)
-        fields_frame.pack(fill='both', expand=True)
+        # Create fields container with responsive layout
+        self._fields_frame = ttk.Frame(container)
+        self._fields_frame.pack(fill='both', expand=True)
         
-        for i, field in enumerate(fields):
-            self._create_field_row(fields_frame, field, i, protocol_name)
+        # Configure columns for responsive layout
+        self._fields_frame.columnconfigure(0, weight=1)
+        self._fields_frame.columnconfigure(1, weight=1)
+        self._fields_frame.columnconfigure(2, weight=1)
+        self._fields_frame.columnconfigure(3, weight=1)
+        
+        self._create_responsive_fields(fields, protocol_name)
+        
+        # Bind to parent resize for responsive layout with debouncing
+        self._resize_after_id = None
+        self._last_width = 0
+        
+        def on_resize(event):
+            if event.widget == parent_frame and not self._is_updating:
+                # Only process if width is meaningful (>100) and changed
+                if event.width < 100 or abs(event.width - self._last_width) < 50:
+                    return
+                # Cancel pending resize
+                if self._resize_after_id:
+                    parent_frame.after_cancel(self._resize_after_id)
+                
+                # Debounce: wait 100ms after resize ends
+                self._resize_after_id = parent_frame.after(100, lambda: self._on_parent_resize(fields, protocol_name, event.width))
+        
+        parent_frame.bind('<Configure>', on_resize)
         
         return self._current_widgets
     
-    def _create_field_row(self, parent: tk.Widget, field: FieldInfo, 
-                         row: int, protocol_name: str) -> None:
-        """Create a single field row."""
+    def _create_responsive_fields(self, fields: List[FieldInfo], protocol_name: str) -> None:
+        """Create fields with responsive two-column layout."""
+        if self._fields_frame is None or self._is_updating:
+            return
+        
+        self._is_updating = True
+        try:
+            # Save current user input values before clearing
+            saved_values = {}
+            for field_name, widget in self._current_widgets.items():
+                if hasattr(widget, 'get'):
+                    saved_values[field_name] = widget.get()
+            
+            # Clear existing widgets
+            for widget in self._fields_frame.winfo_children():
+                widget.destroy()
+            self._current_widgets.clear()
+            
+            # Get available width
+            canvas_width = self._fields_frame.winfo_width()
+            # Default to single column if width not yet calculated
+            use_two_columns = canvas_width > 500 if canvas_width > 0 else False
+            
+            # Calculate fields per column
+            total_fields = len(fields)
+            if use_two_columns and total_fields > 4:
+                fields_per_col = (total_fields + 1) // 2
+            else:
+                fields_per_col = total_fields
+            
+            for i, field in enumerate(fields):
+                if use_two_columns and total_fields > 4:
+                    # Two column layout
+                    col = 0 if i < fields_per_col else 2
+                    row = i if i < fields_per_col else i - fields_per_col
+                else:
+                    # Single column layout
+                    col = 0
+                    row = i
+                
+                self._create_field_item(field, row, col, protocol_name)
+                
+                # Restore user input if field was modified
+                if field.name in saved_values and field.name in self._current_widgets:
+                    widget = self._current_widgets[field.name]
+                    if hasattr(widget, 'set'):
+                        widget.set(saved_values[field.name])
+        finally:
+            self._is_updating = False
+    
+    def _create_field_item(self, field: FieldInfo, row: int, col: int, 
+                          protocol_name: str) -> None:
+        """Create a single field item at specified position."""
         # Field label
         label_text = field.name
         if field.auto_calculated:
             label_text += ' (自动)'
         
-        label = ttk.Label(parent, text=f'{label_text}:', width=15, anchor='e')
-        label.grid(row=row, column=0, sticky='e', padx=5, pady=3)
+        label = ttk.Label(self._fields_frame, text=f'{label_text}:', width=12, anchor='e')
+        label.grid(row=row, column=col, sticky='e', padx=(5, 2), pady=3)
         
         # Create appropriate widget
-        widget_kwargs = {'width': 30}
+        widget_kwargs = {'width': 25}
         
         if field.field_type in ['short', 'byte', 'int']:
             widget_kwargs['min_val'] = field.min_value
@@ -108,8 +199,8 @@ class FieldGenerator:
             widget_kwargs['choices'] = field.choices or []
         
         # Create widget
-        widget = create_field_widget(field.field_type, parent, **widget_kwargs)
-        widget.grid(row=row, column=1, sticky='ew', padx=5, pady=3)
+        widget = create_field_widget(field.field_type, self._fields_frame, **widget_kwargs)
+        widget.grid(row=row, column=col + 1, sticky='w', padx=(2, 15), pady=3)
         
         # Set default value
         default_value = self._get_default_value(protocol_name, field)
@@ -118,17 +209,14 @@ class FieldGenerator:
         
         # Store widget reference
         self._current_widgets[field.name] = widget
-        
-        # Add description tooltip (if we had tooltip support)
-        # For now, just add description as a small label
-        if field.description:
-            desc_label = ttk.Label(
-                parent,
-                text=field.description,
-                font=('Microsoft YaHei', 8),
-                foreground='gray'
-            )
-            desc_label.grid(row=row, column=2, sticky='w', padx=5)
+    
+    def _on_parent_resize(self, fields, protocol_name, new_width):
+        """Handle parent resize with debouncing."""
+        self._resize_after_id = None
+        # Only re-layout if width changed significantly (>50px)
+        if abs(new_width - self._last_width) > 50:
+            self._last_width = new_width
+            self._create_responsive_fields(fields, protocol_name)
     
     def _get_default_value(self, protocol_name: str, field: FieldInfo) -> Any:
         """Get default value for a field."""
@@ -148,12 +236,16 @@ class FieldGenerator:
             Dictionary mapping field names to their values
         """
         values = {}
+        mapping = self.FIELD_NAME_MAPPING.get(self._current_protocol, {})
+        
         for field_name, widget in self._current_widgets.items():
             if hasattr(widget, 'get'):
                 val = widget.get()
+                # Map field name if needed (if mapping is empty, use original name)
+                mapped_name = mapping.get(field_name, field_name)
                 # Skip empty auto-calculated fields
-                if val or not self._is_auto_calculated(field_name):
-                    values[field_name] = val
+                if val or not self._is_auto_calculated(mapped_name):
+                    values[mapped_name] = val
         return values
     
     def _is_auto_calculated(self, field_name: str) -> bool:

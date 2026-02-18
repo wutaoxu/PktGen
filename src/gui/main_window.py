@@ -204,14 +204,28 @@ class MainWindow:
     def _set_initial_sash_positions(self) -> None:
         """Set initial sash positions after window is rendered."""
         try:
+            self.root.update_idletasks()
             preview_width = self.preview_paned.winfo_width()
-            if preview_width > 0:
+            if preview_width > 100:
                 self.preview_paned.sashpos(0, preview_width // 2)
+            else:
+                # 宽度还未计算好，稍后重试
+                self.root.after(100, self._set_initial_sash_positions)
         except tk.TclError:
             pass
 
+    def _on_canvas_configure(self, event: tk.Event | None = None) -> None:
+        """Handle canvas resize."""
+        width = self.field_canvas.winfo_width()
+        self.field_canvas.itemconfig(self.canvas_window, width=width)
+
+    def _on_field_mousewheel(self, event: tk.Event) -> None:
+        """Handle mouse wheel scrolling for field canvas."""
+        if self._scroll_enabled:
+            self.field_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
     def _create_field_config_panel(self) -> None:
-        """Create field configuration panel with dynamic field generation."""
+        """Create field configuration panel with scrolling and dynamic layout."""
         panel = ttk.LabelFrame(self.field_config_frame, text="字段配置区", padding="0")
         panel.pack(fill="both", expand=True)
         
@@ -219,10 +233,60 @@ class MainWindow:
         panel.rowconfigure(0, weight=1)
         panel.rowconfigure(1, weight=0)
 
-        # 字段内容区
-        self.field_content_frame = ttk.Frame(panel)
-        self.field_content_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        # Canvas区域用于滚动
+        canvas_frame = ttk.Frame(panel)
+        canvas_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        canvas_frame.columnconfigure(0, weight=1)
+        canvas_frame.rowconfigure(0, weight=1)
+
+        self.field_canvas = tk.Canvas(canvas_frame, highlightthickness=0)
+        self.scrollbar = ttk.Scrollbar(
+            canvas_frame,
+            orient="vertical",
+            command=self.field_canvas.yview,
+        )
+        self.field_content_frame = ttk.Frame(self.field_canvas)
+
+        # 设置滚动区域和智能滚动控制
+        self._scroll_enabled = False
         
+        def update_scrollregion(event: object = None) -> None:
+            """Update scroll region and show/hide scrollbar based on content."""
+            self.field_canvas.update_idletasks()
+            bbox = self.field_canvas.bbox("all")
+            if bbox:
+                content_height = bbox[3] - bbox[1]
+                canvas_height = self.field_canvas.winfo_height()
+                
+                if content_height > canvas_height:
+                    # 需要滚动
+                    self.field_canvas.configure(scrollregion=bbox)
+                    self.scrollbar.grid(row=0, column=1, sticky="ns")
+                    self._scroll_enabled = True
+                else:
+                    # 不需要滚动
+                    self.field_canvas.configure(scrollregion=(0, 0, 0, 0))
+                    self.scrollbar.grid_remove()
+                    self._scroll_enabled = False
+
+        self.field_content_frame.bind("<Configure>", update_scrollregion)
+
+        self.canvas_window = self.field_canvas.create_window(
+            (0, 0),
+            window=self.field_content_frame,
+            anchor="nw",
+        )
+
+        self.field_canvas.bind("<Configure>", self._on_canvas_configure)
+        self.field_canvas.bind("<MouseWheel>", self._on_field_mousewheel)
+
+        self.field_canvas.configure(yscrollcommand=self.scrollbar.set)
+
+        self.field_canvas.grid(row=0, column=0, sticky="nsew")
+        # 初始隐藏滚动条
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.scrollbar.grid_remove()
+
         # 初始提示
         self.field_hint_label = ttk.Label(
             self.field_content_frame,
@@ -541,8 +605,67 @@ class MainWindow:
         self.scapy_text.insert("1.0", command)
         self._update_structure_tree()
         if self.builder.get_protocol_count() > 0:
-            packet = self.builder.build_packet()
-            self._update_hex_preview(packet)
+            # Use Scapy to build packet for consistent hex preview
+            packet = self._build_packet_with_scapy()
+            if packet:
+                self._update_hex_preview(packet)
+
+    def _build_packet_with_scapy(self) -> bytes | None:
+        """Build packet using Scapy for accurate hex preview.
+        
+        Returns:
+            Packet bytes or None if Scapy execution fails.
+        """
+        try:
+            from scapy.all import Ether, IP, TCP, UDP
+            
+            # Build packet layer by layer
+            scapy_layers = []
+            for protocol in self.builder.protocols:
+                layer = None
+                kwargs = {}
+                
+                for k, v in protocol.fields.items():
+                    # Skip empty strings (auto-calculated fields)
+                    if v == "":
+                        continue
+                    
+                    # Convert numeric fields to int
+                    if k in ["type", "ttl", "len", "chksum", "sport", "dport", "seq", "ack"]:
+                        try:
+                            # Handle hex values (0x prefix) and decimal
+                            if isinstance(v, str):
+                                v = int(v, 0)
+                            else:
+                                v = int(v)
+                        except (ValueError, TypeError):
+                            # If conversion fails, skip this field
+                            continue
+                    
+                    kwargs[k] = v
+                
+                if protocol.name == "Ethernet":
+                    layer = Ether(**kwargs)
+                elif protocol.name == "IP":
+                    layer = IP(**kwargs)
+                elif protocol.name == "TCP":
+                    layer = TCP(**kwargs)
+                elif protocol.name == "UDP":
+                    layer = UDP(**kwargs)
+                
+                if layer:
+                    scapy_layers.append(layer)
+            
+            if scapy_layers:
+                packet = scapy_layers[0]
+                for layer in scapy_layers[1:]:
+                    packet = packet / layer
+                return bytes(packet)
+            return None
+        except Exception as e:
+            # Fall back to custom build if Scapy fails
+            print(f"Scapy build error: {e}")
+            return self.builder.build_packet()
 
     def _update_structure_tree(self) -> None:
         """Update structure tree with current protocols."""
