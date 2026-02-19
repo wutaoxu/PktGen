@@ -16,30 +16,76 @@ class ProtocolValidator:
 
     # OSI layer mapping for protocols
     PROTOCOL_LAYERS = {
-        "Ethernet": 2,  # Data Link
+        # Layer 2 - Data Link
+        "Ether": 2,
+        "Dot3": 2,
+        "Dot11": 2,
         "ARP": 2,
-        "IP": 3,  # Network
+        "LLC": 2,
+        "STP": 2,
+        "Dot1Q": 2,
+        "Dot1AD": 2,
+        "EAP": 2,
+        "EAPOL": 2,
+        "PPP": 2,
+        "PPPoE": 2,
+        "L2TP": 2,
+        # Layer 3 - Network
+        "IP": 3,
+        "IPv6": 3,
         "ICMP": 3,
-        "TCP": 4,  # Transport
+        "GRE": 3,
+        "AH": 3,
+        "ESP": 3,
+        "ISAKMP": 3,
+        "RIP": 3,
+        "VRRP": 3,
+        "HSRP": 3,
+        # Layer 4 - Transport
+        "TCP": 4,
         "UDP": 4,
-        "VXLAN": 4,  # Transport (encapsulation)
-        "HTTP": 7,  # Application
+        "SCTP": 4,
+        # Layer 5-7 - Application
+        "VXLAN": 7,
+        "DHCP": 7,
+        "BOOTP": 7,
         "DNS": 7,
+        "DNSQR": 7,
+        "DNSRR": 7,
+        "SNMP": 7,
+        "SNMPget": 7,
+        "SNMPnext": 7,
+        "SNMPset": 7,
+        "SNMPvarbind": 7,
+        "NTPHeader": 7,
+        "RTP": 7,
+        "TFTP": 7,
+        "Kerberos": 7,
+        "LDAP": 7,
+        "NetBIOS_DS": 7,
     }
 
     # Required underlying protocols
     REQUIREMENTS = {
-        "VXLAN": ["UDP"],  # VXLAN requires UDP
-        "TCP": ["IP"],  # TCP requires IP
-        "UDP": ["IP"],  # UDP requires IP
-        "ICMP": ["IP"],  # ICMP requires IP
+        # Transport layer requires network layer
+        "TCP": ["IP", "IPv6"],
+        "UDP": ["IP", "IPv6"],
+        "SCTP": ["IP", "IPv6"],
+        # Network layer protocols
+        "ICMP": ["IP", "IPv6"],
+        "GRE": ["IP", "IPv6"],
+        # Tunnel protocols
+        "VXLAN": ["UDP"],
+        "L2TP": ["UDP", "IP", "IPv6"],
     }
 
     # Mutually exclusive protocols (can't coexist)
     CONFLICTS = {
-        "TCP": ["UDP"],  # Can't have both TCP and UDP for same packet
-        "UDP": ["TCP"],
-        "Ethernet": ["PPP", "HDLC"],  # Can't have multiple link layers
+        "TCP": ["UDP", "SCTP"],
+        "UDP": ["TCP", "SCTP"],
+        "SCTP": ["TCP", "UDP"],
+        "IP": ["IPv6"],
+        "IPv6": ["IP"],
     }
 
     # Layer order rules (protocols should be added in descending layer order)
@@ -90,17 +136,26 @@ class ProtocolValidator:
             conflicting = cls.CONFLICTS[new_protocol]
             for protocol in conflicting:
                 if protocol in current_stack:
-                    return False, f"{new_protocol} 与 {protocol} 冲突，不能同时使用"
+                    return False, f"{new_protocol} conflicts with {protocol}"
         return True, ""
 
     @classmethod
     def _check_requirements(cls, current_stack: List[str], new_protocol: str) -> Tuple[bool, str]:
         """Check if required underlying protocols exist."""
         if new_protocol in cls.REQUIREMENTS:
-            required = cls.REQUIREMENTS[new_protocol]
-            for req in required:
-                if req not in current_stack:
-                    return False, f"添加 {new_protocol} 前需要先添加 {req} 层"
+            required_list = cls.REQUIREMENTS[new_protocol]
+            # Check if any of the required protocols exist
+            if isinstance(required_list[0], list):
+                # Multiple options - at least one must exist
+                for req_group in required_list:
+                    if all(req in current_stack for req in req_group):
+                        return True, ""
+                return False, f"Adding {new_protocol} requires one of: {required_list}"
+            else:
+                # Single option - any one of the alternatives
+                if not any(req in current_stack for req in required_list):
+                    req_str = " or ".join(required_list)
+                    return False, f"Adding {new_protocol} requires {req_str} first"
         return True, ""
 
     @classmethod
@@ -137,9 +192,9 @@ class ProtocolValidator:
         for protocol in current_stack:
             if protocol == new_protocol:
                 # Same protocol - allow if it's a tunnel or special case
-                if new_protocol in ["VXLAN", "Ethernet"]:
+                if new_protocol in ["VXLAN", "Ether"]:
                     return True, ""  # Allow multiple Ethernet or VXLAN (encapsulation)
-                return False, f"已经存在 {new_protocol} 协议"
+                return False, f"Protocol {new_protocol} already exists"
 
             # Check if same layer, different protocol (conflict)
             existing_layer = cls.PROTOCOL_LAYERS.get(protocol)
@@ -148,8 +203,8 @@ class ProtocolValidator:
                 if new_protocol == "VXLAN" and protocol == "UDP":
                     continue  # VXLAN can coexist with UDP
                 # For transport layer, TCP and UDP are mutually exclusive
-                if new_layer == 4 and protocol in ["TCP", "UDP"]:
-                    return False, f"传输层已有 {protocol}，不能添加 {new_protocol}"
+                if new_layer == 4 and protocol in ["TCP", "UDP", "SCTP"]:
+                    return False, f"Transport layer already has {protocol}, cannot add {new_protocol}"
 
         return True, ""
 
@@ -164,7 +219,7 @@ class ProtocolValidator:
         hints = []
 
         if not current_stack:
-            hints.append("建议从链路层协议开始（如 Ethernet）")
+            hints.append("Start with a Layer 2 protocol (e.g., Ether)")
             return hints
 
         # Check what layers are present
@@ -173,10 +228,10 @@ class ProtocolValidator:
         min_layer = min(layers)
 
         if min_layer > 2:
-            hints.append("缺少链路层协议（建议添加 Ethernet）")
+            hints.append("Missing Layer 2 protocol (consider adding Ether)")
 
         if 3 not in layers and 4 in layers:
-            hints.append("传输层协议需要网络层支持（建议添加 IP）")
+            hints.append("Transport layer requires Network layer (consider adding IP)")
 
         return hints
 
@@ -194,6 +249,6 @@ class ProtocolValidator:
             current = stack[:i]
             is_valid, error = cls.validate_add(current, protocol)
             if not is_valid:
-                errors.append(f"位置 {i+1} ({protocol}): {error}")
+                errors.append(f"Position {i+1} ({protocol}): {error}")
 
         return len(errors) == 0, errors
