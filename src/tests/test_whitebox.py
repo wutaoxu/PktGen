@@ -11,27 +11,28 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock
 
 from src.core.packet import PacketBuilder
-from src.core.protocol.ethernet import (
-    EthernetProtocol,
-    IPProtocol,
-    TCPProtocol,
-    UDPProtocol,
-)
+from src.core.protocol.factory import ProtocolFactory
 from src.core.protocol.validator import ProtocolValidator
 from src.core.action_history import ActionHistory
+
+
+@pytest.fixture
+def factory():
+    """Fixture to provide a ProtocolFactory instance."""
+    return ProtocolFactory()
 
 
 class TestStatementCoverage:
     """Statement Coverage - ensure every line is executed."""
 
-    def test_packet_builder_all_methods(self):
+    def test_packet_builder_all_methods(self, factory):
         """Execute all methods in PacketBuilder for statement coverage."""
         builder = PacketBuilder()
 
         # add_protocol
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol())
-        builder.add_protocol(TCPProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {}))
+        builder.add_protocol(factory.create_protocol('TCP', {}))
 
         # remove_protocol
         builder.remove_protocol("TCP")
@@ -41,8 +42,8 @@ class TestStatementCoverage:
         assert builder.get_protocol_count() == 0
 
         # Re-add for other tests
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {}))
 
         # build_packet
         packet = builder.build_packet()
@@ -60,7 +61,7 @@ class TestStatementCoverage:
         length = builder.get_packet_length()
 
         # move_protocol
-        builder.add_protocol(TCPProtocol())
+        builder.add_protocol(factory.create_protocol('TCP', {}))
         builder.move_protocol("TCP", -1)  # Move up
         builder.move_protocol("IP", 1)    # Move down
 
@@ -147,7 +148,7 @@ class TestBranchCoverage:
             history.add_action("add", f"P{i}", {}, i)
         assert len(history.history) == 5  # Trimmed to max
 
-    def test_build_packet_empty_branch(self):
+    def test_build_packet_empty_branch(self, factory):
         """Test both branches of empty packet check."""
         # Branch: Empty
         builder = PacketBuilder()
@@ -155,7 +156,7 @@ class TestBranchCoverage:
         assert packet == b""
 
         # Branch: Not empty
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
         packet = builder.build_packet()
         assert len(packet) > 0
 
@@ -186,12 +187,12 @@ class TestPathCoverage:
         assert history.can_redo() is False
         assert len(history.history) == 2
 
-    def test_move_protocol_all_paths(self):
+    def test_move_protocol_all_paths(self, factory):
         """Test all paths in move_protocol."""
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol())
-        builder.add_protocol(TCPProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {}))
+        builder.add_protocol(factory.create_protocol('TCP', {}))
 
         # Path: Move up
         builder.move_protocol("IP", -1)
@@ -201,14 +202,14 @@ class TestPathCoverage:
         builder.move_protocol("IP", 1)
         assert builder.get_protocol_names()[1] == "IP"
 
-    def test_remove_protocol_paths(self):
+    def test_remove_protocol_paths(self, factory):
         """Test paths through remove_protocol."""
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {}))
 
         # Path: Remove first
-        builder.remove_protocol("Ethernet")
+        builder.remove_protocol("Ether")
         assert builder.get_protocol_count() == 1
         assert builder.get_protocol_names()[0] == "IP"
 
@@ -266,18 +267,18 @@ class TestConditionCoverage:
 class TestMCDC:
     """Modified Condition/Decision Coverage."""
 
-    def test_complex_decision_move_protocol(self):
+    def test_complex_decision_move_protocol(self, factory):
         """Test MC/DC for move_protocol decision."""
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
 
         # C1: protocol found, C2: new_index < 0 (at top)
         with pytest.raises(ValueError):
-            builder.move_protocol("Ethernet", -1)
+            builder.move_protocol("Ether", -1)
 
         # Add more protocols
-        builder.add_protocol(IPProtocol())
-        builder.add_protocol(TCPProtocol())
+        builder.add_protocol(factory.create_protocol('IP', {}))
+        builder.add_protocol(factory.create_protocol('TCP', {}))
 
         # C1: protocol found, C2: new_index >= 0, C3: new_index < len
         builder.move_protocol("IP", -1)  # Should work
@@ -304,51 +305,51 @@ class TestLoopTesting:
         packet = builder.build_packet()
         assert packet == b""
 
-    def test_build_packet_loop_one_iteration(self):
+    def test_build_packet_loop_one_iteration(self, factory):
         """Test loop with one iteration."""
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
         packet = builder.build_packet()
         assert len(packet) == 14  # Just Ethernet header
 
-    def test_build_packet_loop_many_iterations(self):
+    def test_build_packet_loop_many_iterations(self, factory):
         """Test loop with many iterations."""
         builder = PacketBuilder()
         for _ in range(10):
-            builder.add_protocol(EthernetProtocol())
+            builder.add_protocol(factory.create_protocol('Ether', {}))
         packet = builder.build_packet()
         assert len(packet) == 14 * 10
 
-    def test_remove_protocol_loop(self):
+    def test_remove_protocol_loop(self, factory):
         """Test remove protocol loop."""
         builder = PacketBuilder()
 
         # Add multiple protocols
         for i in range(5):
             if i == 0:
-                builder.add_protocol(EthernetProtocol())
+                builder.add_protocol(factory.create_protocol('Ether', {}))
             elif i == 1:
-                builder.add_protocol(IPProtocol())
+                builder.add_protocol(factory.create_protocol('IP', {}))
             else:
-                builder.add_protocol(TCPProtocol())
+                builder.add_protocol(factory.create_protocol('TCP', {}))
 
         # Remove in middle (loop iterates)
         builder.remove_protocol("IP")
 
         # Remove first (loop iterates once)
-        builder.remove_protocol("Ethernet")
+        builder.remove_protocol("Ether")
 
 
 class TestDataFlow:
     """Data Flow Testing - trace variable definitions and uses."""
 
-    def test_packet_data_flow(self):
+    def test_packet_data_flow(self, factory):
         """Trace data flow in packet building."""
         # Define: packet_data = b""
         builder = PacketBuilder()
 
         # Define: protocol added
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
 
         # Use: packet_data in build_packet
         packet = builder.build_packet()

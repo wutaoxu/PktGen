@@ -1,16 +1,10 @@
-"""Tests for PacketBuilder core class."""
+"""Tests for PacketBuilder core class using ProtocolFactory."""
 
 import pytest
 
 from src.core.packet import PacketBuilder
 from src.core.protocol.base_protocol import BaseProtocol
-from src.core.protocol.ethernet import (
-    EthernetProtocol,
-    IPProtocol,
-    TCPProtocol,
-    UDPProtocol,
-)
-from src.core.protocol.vxlan import VXLANProtocol
+from src.core.protocol.factory import ProtocolFactory
 
 
 class MockProtocol(BaseProtocol):
@@ -24,6 +18,12 @@ class MockProtocol(BaseProtocol):
 
     def encapsulate(self, data: bytes) -> bytes:
         return f"{self.name}:".encode() + data
+
+
+@pytest.fixture
+def factory():
+    """Fixture to provide a ProtocolFactory instance."""
+    return ProtocolFactory()
 
 
 class TestPacketBuilder:
@@ -159,31 +159,32 @@ class TestPacketBuilder:
 
         assert packet == b""
 
-    def test_add_vxlan_protocol(self) -> None:
+    def test_add_vxlan_protocol(self, factory) -> None:
         """Test adding VXLAN protocol."""
         builder = PacketBuilder()
-        vxlan = VXLANProtocol(vni=12345)
+        vxlan = factory.create_protocol('VXLAN', {'vni': 12345})
         builder.add_protocol(vxlan)
 
         assert builder.get_protocol_count() == 1
-        assert isinstance(builder.protocols[0], VXLANProtocol)
+        assert builder.protocols[0].name == 'VXLAN'
 
-    def test_build_with_vxlan(self) -> None:
+    def test_build_with_vxlan(self, factory) -> None:
         """Test building packet with VXLAN."""
         builder = PacketBuilder()
-        builder.add_protocol(VXLANProtocol(vni=100))
+        vxlan = factory.create_protocol('VXLAN', {'vni': 100})
+        builder.add_protocol(vxlan)
         builder.add_protocol(MockProtocol("Inner"))
 
         packet = builder.build_packet()
         # VXLAN header (8 bytes) + inner protocol
         assert len(packet) == 8 + 6  # "Inner:" = 6 bytes
 
-    def test_build_with_real_protocols(self) -> None:
+    def test_build_with_real_protocols(self, factory) -> None:
         """Test building packet with real protocol implementations."""
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol())
-        builder.add_protocol(UDPProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {}))
+        builder.add_protocol(factory.create_protocol('UDP', {}))
 
         packet = builder.build_packet()
         # Ethernet (14) + IP (20) + UDP (8) = 42 bytes
@@ -357,14 +358,14 @@ class TestPacketBuilder:
         with pytest.raises(ValueError, match="out of range"):
             builder.move_protocol_by_index(0, 1)
 
-    def test_complete_workflow(self) -> None:
+    def test_complete_workflow(self, factory) -> None:
         """Test complete packet building workflow."""
         builder = PacketBuilder()
 
-        # Add protocols
-        builder.add_protocol(EthernetProtocol())
-        builder.add_protocol(IPProtocol(src="192.168.1.1", dst="192.168.1.2"))
-        builder.add_protocol(TCPProtocol(sport=12345, dport=80))
+        # Add protocols using factory
+        builder.add_protocol(factory.create_protocol('Ether', {}))
+        builder.add_protocol(factory.create_protocol('IP', {'src': '192.168.1.1', 'dst': '192.168.1.2'}))
+        builder.add_protocol(factory.create_protocol('TCP', {'sport': 12345, 'dport': 80}))
 
         # Verify initial state
         assert builder.get_protocol_count() == 3

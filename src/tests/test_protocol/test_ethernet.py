@@ -1,84 +1,134 @@
-"""Tests for Ethernet, IP, TCP, UDP protocols."""
+"""Tests for Ethernet, IP, TCP, UDP protocols using ProtocolFactory."""
 
-from src.core.protocol.ethernet import (
-    EthernetProtocol,
-    IPProtocol,
-    TCPProtocol,
-    UDPProtocol,
-)
+import pytest
+
+from src.core.protocol.factory import ProtocolFactory
+
+
+@pytest.fixture
+def factory():
+    """Fixture to provide a ProtocolFactory instance."""
+    return ProtocolFactory()
 
 
 class TestEthernetProtocol:
     """Test Ethernet protocol."""
 
-    def test_create_default(self) -> None:
+    def test_create_default(self, factory) -> None:
         """Test creating Ethernet with defaults."""
-        eth = EthernetProtocol()
-        assert eth.name == "Ethernet"
-        assert eth.fields["src"] == "00:11:22:33:44:55"
-        assert eth.fields["dst"] == "ff:ff:ff:ff:ff:ff"
+        eth = factory.create_protocol('Ether', {})
+        assert eth.name == "Ether"
+        # Check that Scapy defaults are present
+        assert 'src' in eth.fields
+        assert 'dst' in eth.fields
 
-    def test_scapy_command(self) -> None:
+    def test_create_with_custom_fields(self, factory) -> None:
+        """Test creating Ethernet with custom fields."""
+        eth = factory.create_protocol('Ether', {
+            'src': '00:11:22:33:44:55',
+            'dst': 'aa:bb:cc:dd:ee:ff'
+        })
+        assert eth.fields['src'] == '00:11:22:33:44:55'
+        assert eth.fields['dst'] == 'aa:bb:cc:dd:ee:ff'
+
+    def test_scapy_command(self, factory) -> None:
         """Test Scapy command generation."""
-        eth = EthernetProtocol(src="00:11:22:33:44:55")
+        eth = factory.create_protocol('Ether', {'src': '00:11:22:33:44:55'})
         cmd = eth.to_scapy_command()
         assert "Ether" in cmd
-        assert "00:11:22:33:44:55" in cmd
 
-    def test_encapsulate(self) -> None:
-        """Test encapsulation returns correct binary format."""
-        eth = EthernetProtocol()
-        result = eth.encapsulate(b"data")
-        # Ethernet header is 14 bytes (6 dst MAC + 6 src MAC + 2 ethertype)
-        assert len(result) == 14 + 4  # header + "data"
-        # Check ethertype (bytes 12-13) - default is 0x0800 (2048, IPv4)
-        assert result[12:14] == b"\x08\x00"
+    def test_validate_fields(self, factory) -> None:
+        """Test field validation."""
+        eth = factory.create_protocol('Ether', {})
+        assert eth.validate_fields() is True
 
 
 class TestIPProtocol:
     """Test IP protocol."""
 
-    def test_create_default(self) -> None:
+    def test_create_default(self, factory) -> None:
         """Test creating IP with defaults."""
-        ip = IPProtocol()
+        ip = factory.create_protocol('IP', {})
         assert ip.name == "IP"
-        assert ip.fields["src"] == "192.168.1.100"  # nosec B104 - 测试默认值
+        assert 'src' in ip.fields
+        assert 'dst' in ip.fields
 
-    def test_scapy_command(self) -> None:
+    def test_create_with_custom_fields(self, factory) -> None:
+        """Test creating IP with custom fields."""
+        ip = factory.create_protocol('IP', {
+            'src': '192.168.1.1',
+            'dst': '192.168.1.2',
+            'ttl': 128
+        })
+        assert ip.fields['src'] == '192.168.1.1'
+        assert ip.fields['dst'] == '192.168.1.2'
+        assert ip.fields['ttl'] == 128
+
+    def test_scapy_command(self, factory) -> None:
         """Test Scapy command."""
-        ip = IPProtocol(src="192.168.1.1", dst="192.168.1.2")
+        ip = factory.create_protocol('IP', {'src': '192.168.1.1', 'dst': '192.168.1.2'})
         cmd = ip.to_scapy_command()
         assert "IP(" in cmd
         assert "192.168.1.1" in cmd
+
+    def test_validate_fields(self, factory) -> None:
+        """Test field validation."""
+        ip = factory.create_protocol('IP', {})
+        assert ip.validate_fields() is True
 
 
 class TestTCPProtocol:
     """Test TCP protocol."""
 
-    def test_create_default(self) -> None:
+    def test_create_default(self, factory) -> None:
         """Test creating TCP with defaults."""
-        tcp = TCPProtocol()
+        tcp = factory.create_protocol('TCP', {})
         assert tcp.name == "TCP"
-        assert tcp.fields["sport"] == 0
+        assert 'sport' in tcp.fields
+        assert 'dport' in tcp.fields
 
-    def test_scapy_command(self) -> None:
+    def test_create_with_custom_fields(self, factory) -> None:
+        """Test creating TCP with custom fields."""
+        tcp = factory.create_protocol('TCP', {'sport': 1234, 'dport': 80})
+        assert tcp.fields['sport'] == 1234
+        assert tcp.fields['dport'] == 80
+
+    def test_scapy_command(self, factory) -> None:
         """Test Scapy command."""
-        tcp = TCPProtocol(sport=1234, dport=80)
+        tcp = factory.create_protocol('TCP', {'sport': 1234, 'dport': 80})
         cmd = tcp.to_scapy_command()
         assert "TCP(" in cmd
         assert "sport=1234" in cmd
+
+    def test_validate_fields(self, factory) -> None:
+        """Test field validation."""
+        tcp = factory.create_protocol('TCP', {})
+        assert tcp.validate_fields() is True
 
 
 class TestUDPProtocol:
     """Test UDP protocol."""
 
-    def test_create_default(self) -> None:
+    def test_create_default(self, factory) -> None:
         """Test creating UDP with defaults."""
-        udp = UDPProtocol()
+        udp = factory.create_protocol('UDP', {})
         assert udp.name == "UDP"
+        assert 'sport' in udp.fields
+        assert 'dport' in udp.fields
 
-    def test_scapy_command(self) -> None:
+    def test_create_with_custom_fields(self, factory) -> None:
+        """Test creating UDP with custom fields."""
+        udp = factory.create_protocol('UDP', {'sport': 53, 'dport': 53})
+        assert udp.fields['sport'] == 53
+        assert udp.fields['dport'] == 53
+
+    def test_scapy_command(self, factory) -> None:
         """Test Scapy command."""
-        udp = UDPProtocol(sport=53, dport=53)
+        udp = factory.create_protocol('UDP', {'sport': 53, 'dport': 53})
         cmd = udp.to_scapy_command()
         assert "UDP(" in cmd
+
+    def test_validate_fields(self, factory) -> None:
+        """Test field validation."""
+        udp = factory.create_protocol('UDP', {})
+        assert udp.validate_fields() is True

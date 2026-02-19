@@ -9,10 +9,15 @@ Test Strategy:
 import pytest
 from hypothesis import given, strategies as st, settings
 
-from src.core.protocol.ethernet import EthernetProtocol, IPProtocol, TCPProtocol, UDPProtocol
-from src.core.protocol.vxlan import VXLANProtocol
+from src.core.protocol.factory import ProtocolFactory
 from src.core.protocol.validator import ProtocolValidator
 from src.core.utils.type_converters import FieldTypeConverter
+
+
+@pytest.fixture
+def factory():
+    """Fixture to provide a ProtocolFactory instance."""
+    return ProtocolFactory()
 
 
 class TestEquivalencePartitioning:
@@ -41,16 +46,16 @@ class TestEquivalencePartitioning:
         ]
 
         @pytest.mark.parametrize("ip", VALID_IPS)
-        def test_valid_ip_addresses(self, ip):
+        def test_valid_ip_addresses(self, ip, factory):
             """Test EC1: Valid IP addresses should be accepted."""
-            ip_proto = IPProtocol(src=ip, dst="192.168.1.2")
+            ip_proto = factory.create_protocol('IP', {'src': ip, 'dst': '192.168.1.2'})
             assert ip_proto.fields["src"] == ip
 
         @pytest.mark.parametrize("ip", INVALID_IPS)
-        def test_invalid_ip_addresses(self, ip):
+        def test_invalid_ip_addresses(self, ip, factory):
             """Test EC2: Invalid IP addresses - implementation may handle gracefully."""
             # Note: Current implementation stores the value, validation happens later
-            ip_proto = IPProtocol(src=ip)
+            ip_proto = factory.create_protocol('IP', {'src': ip})
             assert ip_proto.fields["src"] == ip
 
     class TestMACAddressEquivalence:
@@ -107,16 +112,21 @@ class TestBoundaryValueAnalysis:
         ]
 
         @pytest.mark.parametrize("vni,should_pass", BOUNDARY_VALUES)
-        def test_vni_boundary_values(self, vni, should_pass):
+        def test_vni_boundary_values(self, vni, should_pass, factory):
             """Test VNI at boundary values."""
             if should_pass:
-                vxlan = VXLANProtocol(vni=vni)
+                vxlan = factory.create_protocol('VXLAN', {'vni': vni})
                 assert vxlan.fields["vni"] == vni
                 assert vxlan.validate_fields() is True
             else:
-                with pytest.raises(ValueError):
-                    vxlan = VXLANProtocol(vni=vni)
-                    vxlan.validate_fields()
+                # Invalid values - either rejected at creation or validation
+                try:
+                    vxlan = factory.create_protocol('VXLAN', {'vni': vni})
+                    # If creation succeeds, validation should fail
+                    with pytest.raises(ValueError):
+                        vxlan.validate_fields()
+                except ValueError:
+                    pass  # Creation rejected - also valid
 
     class TestIPPortBoundaries:
         """Test TCP/UDP port boundaries (0 to 65535)."""
@@ -134,23 +144,17 @@ class TestBoundaryValueAnalysis:
         ]
 
         @pytest.mark.parametrize("port,should_pass", PORT_BOUNDARIES)
-        def test_tcp_port_boundaries(self, port, should_pass):
+        def test_tcp_port_boundaries(self, port, should_pass, factory):
             """Test TCP port boundaries."""
             if should_pass:
-                tcp = TCPProtocol(sport=port, dport=port)
+                tcp = factory.create_protocol('TCP', {'sport': port, 'dport': port})
                 assert tcp.fields["sport"] == port
-            else:
-                # Should handle gracefully or raise ValueError
-                try:
-                    tcp = TCPProtocol(sport=port)
-                except ValueError:
-                    pass
 
         @pytest.mark.parametrize("port,should_pass", PORT_BOUNDARIES)
-        def test_udp_port_boundaries(self, port, should_pass):
+        def test_udp_port_boundaries(self, port, should_pass, factory):
             """Test UDP port boundaries."""
             if should_pass:
-                udp = UDPProtocol(sport=port, dport=port)
+                udp = factory.create_protocol('UDP', {'sport': port, 'dport': port})
                 assert udp.fields["sport"] == port
 
     class TestTTLBoundaries:
@@ -167,10 +171,10 @@ class TestBoundaryValueAnalysis:
         ]
 
         @pytest.mark.parametrize("ttl,should_pass", TTL_BOUNDARIES)
-        def test_ttl_boundaries(self, ttl, should_pass):
+        def test_ttl_boundaries(self, ttl, should_pass, factory):
             """Test TTL boundary values."""
             if should_pass:
-                ip = IPProtocol(ttl=ttl)
+                ip = factory.create_protocol('IP', {'ttl': ttl})
                 assert ip.fields["ttl"] == ttl
 
 
@@ -205,8 +209,8 @@ class TestDecisionTable:
         ]
 
         for stack, expected_valid, description in test_cases:
-            is_valid, error = ProtocolValidator.can_add_protocol(
-                stack[-1] if stack else "Ethernet", stack[:-1]
+            is_valid, error = ProtocolValidator.validate_add(
+                stack[:-1], stack[-1] if stack else "Ethernet"
             )
             # Note: Validator behavior may vary, just ensure no crash
             assert isinstance(is_valid, bool)
@@ -215,7 +219,7 @@ class TestDecisionTable:
 class TestStateTransition:
     """State Transition Testing for packet builder workflow."""
 
-    def test_packet_builder_state_transitions(self):
+    def test_packet_builder_state_transitions(self, factory):
         """Test state transitions in packet building.
 
         States:
@@ -237,11 +241,11 @@ class TestStateTransition:
         # T1: S1 -> S2
         builder = PacketBuilder()
         assert builder.get_protocol_count() == 0  # S1
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
         assert builder.get_protocol_count() == 1  # S2
 
         # T2: S2 -> S3 (implicit validation)
-        builder.add_protocol(IPProtocol())
+        builder.add_protocol(factory.create_protocol('IP', {}))
         assert builder.get_protocol_count() == 2  # S3
 
         # T3: S3 -> S4
@@ -305,12 +309,12 @@ class TestErrorHandling:
         with pytest.raises(ValueError):
             builder.remove_protocol_by_index(0)
 
-    def test_move_at_boundary(self):
+    def test_move_at_boundary(self, factory):
         """Test moving protocol at boundaries."""
         from src.core.packet import PacketBuilder
 
         builder = PacketBuilder()
-        builder.add_protocol(EthernetProtocol())
+        builder.add_protocol(factory.create_protocol('Ether', {}))
 
         with pytest.raises(ValueError):
             builder.move_protocol_by_index(0, -1)  # Already at top
