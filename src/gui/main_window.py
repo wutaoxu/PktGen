@@ -294,7 +294,7 @@ class MainWindow:
             font=("Microsoft YaHei", 12),
             foreground="gray",
         )
-        self.field_hint_label.pack(pady=50)
+        self.field_hint_label.grid(row=0, column=0, pady=50)
 
         # 按钮区
         button_frame = ttk.Frame(panel)
@@ -491,7 +491,7 @@ class MainWindow:
         self.current_protocol_name = protocol_name
 
         # Hide hint, show fields
-        self.field_hint_label.pack_forget()
+        self.field_hint_label.grid_forget()
 
         # Clear existing field widgets
         for widget in self.field_content_frame.winfo_children():
@@ -582,7 +582,7 @@ class MainWindow:
             font=("Microsoft YaHei", 12),
             foreground="gray",
         )
-        self.field_hint_label.pack(pady=50)
+        self.field_hint_label.grid(row=0, column=0, pady=50)
 
         self.add_protocol_btn.configure(state="disabled")
         self.reset_fields_btn.configure(state="disabled")

@@ -81,7 +81,7 @@ class FieldManager:
         header = ttk.Label(
             parent, text=f"{protocol_name} - 协议配置", font=("Microsoft YaHei", 11, "bold")
         )
-        header.pack(fill="x", pady=(0, 10))
+        header.grid(row=0, column=0, columnspan=4, pady=(0, 10), sticky="ew")
 
     def _create_field_widgets(
         self, parent: tk.Widget, fields: List[FieldInfo], protocol_name: str
@@ -209,7 +209,7 @@ class FieldManager:
             text=f"无法加载 {protocol_name} 的字段信息",
             foreground="red",
         )
-        label.pack(pady=20)
+        label.grid(row=0, column=0, pady=20)
 
     def collect_values(self) -> Dict[str, Any]:
         """Collect all field values from current widgets.

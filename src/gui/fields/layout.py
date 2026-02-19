@@ -35,7 +35,11 @@ class FieldLayout:
             Container frame
         """
         self.fields_frame = ttk.Frame(self.parent)
-        self.fields_frame.pack(fill="both", expand=True)
+        self.fields_frame.grid(row=0, column=0, sticky="nsew")
+
+        # Configure parent to expand
+        self.parent.columnconfigure(0, weight=1)
+        self.parent.rowconfigure(0, weight=1)
 
         # Configure columns for responsive layout
         for i in range(4):

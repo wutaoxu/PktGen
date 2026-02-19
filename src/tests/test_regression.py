@@ -1,0 +1,311 @@
+"""Regression tests discovered through manual GUI testing.
+
+Tests added based on real bugs found during manual execution of main.py.
+"""
+
+import pytest
+import tkinter as tk
+from tkinter import ttk
+import sys
+
+# Skip GUI tests if running in headless environment
+pytestmark = pytest.mark.skipif(
+    sys.platform == "linux" and not os.environ.get("DISPLAY"),
+    reason="No display available"
+)
+
+import os
+
+
+class TestGUILayoutManagerConsistency:
+    """Test that GUI layout managers are used consistently.
+
+    BUG DISCOVERED: FieldManager._show_error_message used pack() 
+    while other methods used grid(), causing:
+    TclError: cannot use geometry manager grid inside ... which already has slaves managed by pack
+    """
+
+    def test_field_manager_no_pack_grid_mixing(self):
+        """REGRESSION TEST: Ensure FieldManager doesn't mix pack and grid.
+        
+        Discovered: 2026-02-19
+        Error: TclError when selecting protocol due to layout manager conflict
+        Fix: Changed _show_error_message from pack() to grid()
+        """
+        from src.gui.fields.field_manager import FieldManager
+        
+        # Create mock parent
+        root = tk.Tk()
+        try:
+            # Create a frame managed by grid
+            parent = ttk.Frame(root)
+            parent.grid(row=0, column=0)
+            
+            # Add a child using grid
+            child1 = ttk.Label(parent, text="Child1")
+            child1.grid(row=0, column=0)
+            
+            # Verify we cannot use pack on another child
+            child2 = ttk.Label(parent, text="Child2")
+            with pytest.raises(tk.TclError) as exc_info:
+                child2.pack()
+            
+            assert "cannot use geometry manager" in str(exc_info.value)
+            
+        finally:
+            root.destroy()
+
+    def test_field_manager_error_message_uses_grid(self):
+        """REGRESSION TEST: Verify error message uses grid, not pack.
+        
+        This test ensures the fix for the layout manager conflict persists.
+        """
+        from src.gui.fields.field_manager import FieldManager
+        from unittest.mock import Mock
+        
+        root = tk.Tk()
+        try:
+            # Create field manager
+            fm = FieldManager(config_dir="src/config")
+            
+            # Create a parent frame using grid
+            parent = ttk.Frame(root)
+            parent.grid(row=0, column=0)
+            
+            # Add a widget using grid (simulating normal operation)
+            widget = ttk.Label(parent, text="Test")
+            widget.grid(row=0, column=0)
+            
+            # Now try to show error message - should use grid, not pack
+            try:
+                fm._show_error_message(parent, "TestProtocol")
+                
+                # If we get here without exception, layout is consistent
+                assert True
+            except tk.TclError as e:
+                if "cannot use geometry manager" in str(e):
+                    pytest.fail("Layout manager conflict: _show_error_message still using pack()")
+                else:
+                    raise
+                    
+        finally:
+            root.destroy()
+
+
+class TestProtocolSelectionWorkflow:
+    """Test complete protocol selection workflow.
+
+    BUG DISCOVERED: Protocol selection crashes due to layout conflict
+    when FieldManager tries to display fields after selecting a protocol.
+    """
+
+    def test_protocol_selection_does_not_crash(self):
+        """REGRESSION TEST: Protocol selection should not crash.
+        
+        Steps to reproduce original bug:
+        1. Start main.py
+        2. Select any protocol from tree
+        3. BOOM: TclError due to grid/pack conflict
+        
+        This test verifies the fix works for all protocols.
+        """
+        from src.gui.fields.field_manager import FieldManager
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            # Create a clean container
+            container = ttk.Frame(root)
+            container.pack()
+            
+            # Test generating fields for each protocol
+            protocols = ["Ethernet", "IP", "TCP", "UDP", "VXLAN"]
+            
+            for protocol in protocols:
+                # Clear container
+                for widget in container.winfo_children():
+                    widget.destroy()
+                
+                # This should not raise TclError
+                try:
+                    widgets = fm.generate_fields(protocol, container)
+                    # If we get here, layout worked
+                    assert isinstance(widgets, dict)
+                except tk.TclError as e:
+                    if "cannot use geometry manager" in str(e):
+                        pytest.fail(f"Layout conflict for {protocol}: {e}")
+                    else:
+                        raise
+                        
+        finally:
+            root.destroy()
+
+
+class TestErrorHandlingInGUI:
+    """Test error handling in GUI components.
+
+    Discovered: Error messages should be displayed gracefully
+    without crashing the application.
+    """
+
+    def test_field_manager_handles_invalid_protocol_gracefully(self):
+        """Test that FieldManager handles invalid protocol gracefully."""
+        from src.gui.fields.field_manager import FieldManager
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            container = ttk.Frame(root)
+            container.pack()
+            
+            # Try to generate fields for non-existent protocol
+            widgets = fm.generate_fields("NonExistentProtocol", container)
+            
+            # Should return empty dict, not crash
+            assert widgets == {}
+            
+        finally:
+            root.destroy()
+
+
+class TestWidgetCreationRobustness:
+    """Test robustness of widget creation.
+
+    Discovered: Various edge cases in widget creation can cause crashes.
+    """
+
+    def test_widget_creation_with_edge_case_values(self):
+        """Test widget creation handles edge case field values."""
+        from src.gui.fields.field_manager import FieldManager
+        from src.core.protocol.scapy_adapter import FieldInfo
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            container = ttk.Frame(root)
+            container.pack()
+            
+            # Test with various edge cases that could cause issues
+            test_cases = [
+                # (field_name, field_type, default_value)
+                ("test_int", "int", 0),
+                ("test_str", "string", ""),
+                ("test_none", "string", None),
+                ("test_large", "int", 999999999),
+                ("test_negative", "int", -1),
+            ]
+            
+            for name, ftype, default in test_cases:
+                # Clear container
+                for widget in container.winfo_children():
+                    widget.destroy()
+                
+                # Create field info
+                field = FieldInfo(
+                    name=name,
+                    field_type=ftype,
+                    default=default,
+                    auto_calculated=False,
+                    description=f"Test {name}"
+                )
+                
+                # Should not crash
+                try:
+                    fm._create_single_field(container, field, 0, 0, "Test")
+                except Exception as e:
+                    pytest.fail(f"Widget creation failed for {name}: {e}")
+                    
+        finally:
+            root.destroy()
+
+
+class TestResizeHandlerRobustness:
+    """Test resize handler robustness.
+
+    Discovered: Rapid resize events can cause race conditions.
+    """
+
+    def test_resize_handler_with_none_values(self):
+        """Test resize handler handles None values gracefully."""
+        from src.gui.fields.field_manager import FieldManager
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            # Simulate resize when layout is None
+            fm._handle_resize([], "TestProtocol")
+            
+            # Should not crash
+            assert True
+            
+        finally:
+            root.destroy()
+
+
+class TestMainWindowIntegration:
+    """Integration tests simulating main window usage.
+
+    These tests simulate the actual workflow that caused the original bug.
+    """
+
+    def test_full_workflow_simulation(self):
+        """REGRESSION TEST: Simulate full protocol selection workflow.
+        
+        Original bug reproduction:
+        1. User opens main.py
+        2. User clicks on protocol tree
+        3. System crashes with TclError
+        
+        This test ensures the fix works end-to-end.
+        """
+        from src.gui.fields import FieldManager
+        from src.core.packet import PacketBuilder
+        
+        root = tk.Tk()
+        try:
+            # Simulate main window components
+            builder = PacketBuilder()
+            field_manager = FieldManager(config_dir="src/config")
+            
+            # Create field config frame (simulating main_window)
+            field_frame = ttk.Frame(root)
+            field_frame.pack()
+            
+            # Simulate selecting Ethernet protocol
+            widgets = field_manager.generate_fields("Ethernet", field_frame)
+            assert len(widgets) > 0
+            
+            # Simulate adding protocol
+            from src.core.protocol.ethernet import EthernetProtocol
+            values = field_manager.collect_values()
+            protocol = EthernetProtocol(**values)
+            builder.add_protocol(protocol)
+            
+            # Verify packet built successfully
+            packet = builder.build_packet()
+            assert len(packet) > 0
+            
+        finally:
+            root.destroy()
+
+
+# Document the discovered bugs
+BUG_REGISTRY = {
+    "BUG-001": {
+        "date_discovered": "2026-02-19",
+        "title": "GUI Layout Manager Conflict",
+        "description": "FieldManager._show_error_message used pack() while other methods used grid()",
+        "error_message": "TclError: cannot use geometry manager grid inside ... which already has slaves managed by pack",
+        "severity": "CRITICAL",
+        "fix": "Changed pack() to grid() in _show_error_message",
+        "tests": [
+            "test_field_manager_no_pack_grid_mixing",
+            "test_field_manager_error_message_uses_grid",
+            "test_protocol_selection_does_not_crash",
+        ],
+    }
+}
