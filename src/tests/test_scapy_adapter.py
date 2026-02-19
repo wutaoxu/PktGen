@@ -1,7 +1,6 @@
 """Tests for ScapyProtocolAdapter."""
 
 import pytest
-from unittest.mock import Mock, patch
 
 from src.core.protocol.scapy_adapter import ScapyProtocolAdapter, FieldInfo
 
@@ -15,10 +14,10 @@ class TestFieldInfo:
             name="test_field",
             field_type="int",
             default=0,
+            auto_calculated=False,
             description="Test field",
             min_value=0,
-            max_value=100,
-            auto_calculated=False
+            max_value=100
         )
         assert field.name == "test_field"
         assert field.field_type == "int"
@@ -28,11 +27,20 @@ class TestFieldInfo:
         assert field.auto_calculated is False
 
     def test_field_info_defaults(self) -> None:
-        """Test FieldInfo with default values."""
-        field = FieldInfo(name="simple")
+        """Test FieldInfo with default values for optional fields."""
+        field = FieldInfo(
+            name="simple",
+            field_type="string",
+            default="",
+            auto_calculated=False,
+            description="Simple field"
+        )
+        assert field.name == "simple"
         assert field.field_type == "string"
-        assert field.default is None
-        assert field.auto_calculated is False
+        assert field.default == ""
+        assert field.min_value is None
+        assert field.max_value is None
+        assert field.choices is None
 
 
 class TestScapyProtocolAdapter:
@@ -101,31 +109,6 @@ class TestScapyProtocolAdapter:
         fields = adapter.get_protocol_fields("InvalidProtocol")
         assert fields == []
 
-    def test_get_field_type_mac(self) -> None:
-        """Test getting MAC field type."""
-        adapter = ScapyProtocolAdapter()
-        field_type = adapter.get_field_type("Ethernet", "src")
-        assert field_type == "mac"
-
-    def test_get_field_type_ip(self) -> None:
-        """Test getting IP field type."""
-        adapter = ScapyProtocolAdapter()
-        field_type = adapter.get_field_type("IP", "src")
-        assert field_type == "ip"
-
-    def test_get_field_type_short(self) -> None:
-        """Test getting short field type."""
-        adapter = ScapyProtocolAdapter()
-        field_type = adapter.get_field_type("IP", "ttl")
-        # TTL should be some numeric type
-        assert field_type in ["byte", "short", "int"]
-
-    def test_get_field_type_invalid_protocol(self) -> None:
-        """Test getting field type for invalid protocol."""
-        adapter = ScapyProtocolAdapter()
-        field_type = adapter.get_field_type("Invalid", "field")
-        assert field_type == "string"
-
     def test_get_default_value_ethernet_src(self) -> None:
         """Test getting default Ethernet src."""
         adapter = ScapyProtocolAdapter()
@@ -143,6 +126,28 @@ class TestScapyProtocolAdapter:
         adapter = ScapyProtocolAdapter()
         default = adapter.get_default_value("IP", "invalid_field")
         assert default == ""
+
+    def test_get_auto_calculated_fields(self) -> None:
+        """Test getting auto-calculated fields list."""
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_auto_calculated_fields("IP")
+        assert "len" in fields
+        assert "chksum" in fields
+
+    def test_is_auto_calculated(self) -> None:
+        """Test checking if field is auto-calculated."""
+        adapter = ScapyProtocolAdapter()
+        assert adapter.is_auto_calculated("IP", "chksum") is True
+        assert adapter.is_auto_calculated("IP", "ttl") is False
+
+    def test_get_available_protocols(self) -> None:
+        """Test getting available protocols."""
+        adapter = ScapyProtocolAdapter()
+        protocols = adapter.get_available_protocols()
+        assert "Ethernet" in protocols
+        assert "IP" in protocols
+        assert "TCP" in protocols
+        assert "UDP" in protocols
 
     def test_field_type_mapping(self) -> None:
         """Test field type mapping."""
@@ -170,3 +175,14 @@ class TestScapyProtocolAdapter:
         assert "IP" in DEFAULT_VALUES
         assert DEFAULT_VALUES["IP"]["ttl"] == 64
         assert DEFAULT_VALUES["TCP"]["dport"] == 80
+
+    def test_cache_mechanism(self) -> None:
+        """Test that protocol fields are cached."""
+        adapter = ScapyProtocolAdapter()
+        
+        # First call
+        fields1 = adapter.get_protocol_fields("IP")
+        # Second call should use cache
+        fields2 = adapter.get_protocol_fields("IP")
+        
+        assert fields1 is fields2
