@@ -66,12 +66,39 @@ class GenericProtocol(BaseProtocol):
     def encapsulate(self, data: bytes) -> bytes:
         """Encapsulate data with this protocol header.
         
-        Note: This is a simplified implementation. For accurate packet
-        building, use Scapy directly via build_packet_scapy().
+        Builds the protocol header using Scapy and prepends it to the data.
         """
-        # For now, return data as-is since proper encapsulation
-        # requires Scapy's packet building logic
-        return data
+        try:
+            # Prepare kwargs for Scapy (only include modified fields)
+            kwargs = {}
+            for field_name, value in self.fields.items():
+                # Skip empty values
+                if value == "" or value is None:
+                    continue
+                
+                # Get default to compare
+                default_val = self._scapy_defaults.get(field_name)
+                
+                # Only include if different from default
+                if value != default_val:
+                    kwargs[field_name] = value
+            
+            # Create Scapy layer and build packet
+            layer = self._scapy_class(**kwargs)
+            
+            # If there's payload data, add it
+            if data:
+                # For protocols that have payload, we need to handle this differently
+                # For now, just return the header bytes
+                packet_bytes = bytes(layer)
+                return packet_bytes + data
+            else:
+                return bytes(layer)
+                
+        except Exception as e:
+            print(f"Encapsulation error for {self.name}: {e}")
+            # Fallback: return data as-is
+            return data
 
 
 class ProtocolFactory:

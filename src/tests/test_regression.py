@@ -264,25 +264,27 @@ class TestMainWindowIntegration:
         """
         from src.gui.fields import FieldManager
         from src.core.packet import PacketBuilder
+        from src.core.protocol.factory import ProtocolFactory
         
         root = tk.Tk()
         try:
             # Simulate main window components
             builder = PacketBuilder()
             field_manager = FieldManager(config_dir="src/config")
+            protocol_factory = ProtocolFactory()
             
             # Create field config frame (simulating main_window)
             field_frame = ttk.Frame(root)
             field_frame.pack()
             
-            # Simulate selecting Ethernet protocol
-            widgets = field_manager.generate_fields("Ethernet", field_frame)
+            # Simulate selecting Ether protocol (Scapy class name)
+            widgets = field_manager.generate_fields("Ether", field_frame)
             assert len(widgets) > 0
             
-            # Simulate adding protocol
-            from src.core.protocol.ethernet import EthernetProtocol
+            # Simulate adding protocol using ProtocolFactory
             values = field_manager.collect_values()
-            protocol = EthernetProtocol(**values)
+            protocol = protocol_factory.create_protocol("Ether", values)
+            assert protocol is not None
             builder.add_protocol(protocol)
             
             # Verify packet built successfully
