@@ -294,18 +294,107 @@ class TestMainWindowIntegration:
 
 
 # Document the discovered bugs
+class TestFieldCollectionAndProtocolCreation:
+    """Test field collection and protocol creation workflow.
+    
+    BUG DISCOVERED: collect_values() includes all fields including auto-calculated ones,
+    causing TypeError when creating protocol instances.
+    """
+
+    def test_collect_values_excludes_auto_calculated(self):
+        """REGRESSION TEST: collect_values should exclude auto-calculated fields.
+        
+        Discovered: 2026-02-19
+        Error: TypeError: IPProtocol.__init__() got unexpected keyword argument 'version'
+        Root Cause: collect_values() returns all fields including 'version', 'ihl', etc.
+        Fix Needed: FieldManager.collect_values() should filter auto-calculated fields
+        """
+        from src.gui.fields.field_manager import FieldManager
+        from src.core.protocol.scapy_adapter import FieldInfo
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            container = ttk.Frame(root)
+            container.grid(row=0, column=0)
+            
+            # Generate IP fields
+            widgets = fm.generate_fields("IP", container)
+            
+            # Collect values
+            values = fm.collect_values()
+            
+            # Auto-calculated fields should NOT be in values
+            auto_fields = ["version", "ihl", "len", "chksum"]
+            for field in auto_fields:
+                assert field not in values, f"Auto-calculated field '{field}' should not be collected"
+                
+        finally:
+            root.destroy()
+
+    def test_protocol_creation_with_collected_values(self):
+        """REGRESSION TEST: Protocol should be creatable with collected values.
+        
+        Steps:
+        1. Generate fields for protocol
+        2. Collect values
+        3. Create protocol instance
+        4. Should not raise TypeError
+        """
+        from src.gui.fields.field_manager import FieldManager
+        from src.core.protocol.ethernet import IPProtocol
+        
+        root = tk.Tk()
+        try:
+            fm = FieldManager(config_dir="src/config")
+            
+            container = ttk.Frame(root)
+            container.grid(row=0, column=0)
+            
+            # Generate and collect
+            widgets = fm.generate_fields("IP", container)
+            values = fm.collect_values()
+            
+            # This should work without TypeError
+            try:
+                protocol = IPProtocol(**values)
+                assert protocol is not None
+            except TypeError as e:
+                if "unexpected keyword argument" in str(e):
+                    pytest.fail(f"collect_values() returned auto-calculated fields: {e}")
+                raise
+                
+        finally:
+            root.destroy()
+
+
+# Document the discovered bugs
 BUG_REGISTRY = {
     "BUG-001": {
         "date_discovered": "2026-02-19",
         "title": "GUI Layout Manager Conflict",
-        "description": "FieldManager._show_error_message used pack() while other methods used grid()",
+        "description": "FieldManager mixed pack() and grid() layout managers",
         "error_message": "TclError: cannot use geometry manager grid inside ... which already has slaves managed by pack",
         "severity": "CRITICAL",
-        "fix": "Changed pack() to grid() in _show_error_message",
+        "status": "FIXED",
+        "fix": "Changed all pack() to grid() in FieldManager and main_window",
         "tests": [
             "test_field_manager_no_pack_grid_mixing",
             "test_field_manager_error_message_uses_grid",
-            "test_protocol_selection_does_not_crash",
+        ],
+    },
+    "BUG-002": {
+        "date_discovered": "2026-02-19",
+        "title": "Auto-calculated Fields in collect_values()",
+        "description": "collect_values() includes auto-calculated fields causing TypeError",
+        "error_message": "TypeError: IPProtocol.__init__() got unexpected keyword argument 'version'",
+        "severity": "HIGH",
+        "status": "OPEN",
+        "fix": "Filter auto-calculated fields in collect_values()",
+        "tests": [
+            "test_collect_values_excludes_auto_calculated",
+            "test_protocol_creation_with_collected_values",
         ],
     }
 }
