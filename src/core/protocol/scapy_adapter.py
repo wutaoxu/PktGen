@@ -176,9 +176,12 @@ class ScapyProtocolAdapter:
 
         # Handle enum fields
         choices = None
-        if hasattr(field_desc, "enum"):
-            choices = [(k, v) for k, v in field_desc.enum.items()]
-            widget_type = widget_type.replace("_enum", "")
+        if hasattr(field_desc, "i2s"):
+            # Scapy stores enum mappings in i2s (int to string) attribute
+            enum_dict = field_desc.i2s
+            if enum_dict:
+                choices = [(k, v) for k, v in enum_dict.items()]
+                widget_type = widget_type.replace("_enum", "")
 
         # Get value range
         min_val = getattr(field_desc, "min", None)

@@ -183,7 +183,7 @@ class FlagsWidget(ttk.Frame):
 
 
 class EnumWidget(ttk.Combobox):
-    """Enum field with dropdown choices."""
+    """Enum field with dropdown choices, allowing custom values."""
 
     def __init__(self, parent, choices: List[Tuple[int, str]], **kwargs):
         """
@@ -192,23 +192,53 @@ class EnumWidget(ttk.Combobox):
         """
         self.choices = choices
         self.value_map = {desc: val for val, desc in choices}
+        self.reverse_map = {str(val): desc for val, desc in choices}
 
         values = [desc for _, desc in choices]
-        super().__init__(parent, values=values, state="readonly", **kwargs)
+        # Allow custom values by not setting state="readonly"
+        super().__init__(parent, values=values, **kwargs)
 
     def get(self) -> str:
-        """Return the actual value, not the description."""
+        """Return the actual value, not the description.
+        
+        Handles both predefined choices and custom numeric values.
+        """
         desc = super().get()
-        val = self.value_map.get(desc, 0)
-        return str(val)
+        
+        # Check if it's a predefined choice
+        if desc in self.value_map:
+            return str(self.value_map[desc])
+        
+        # Check if it's a custom numeric value
+        try:
+            int(desc)
+            return desc  # Return as-is if it's a valid number
+        except ValueError:
+            pass
+        
+        # Check if it looks like "port (service)" format
+        try:
+            port_str = desc.split()[0]
+            int(port_str)
+            return port_str
+        except (ValueError, IndexError):
+            pass
+        
+        return "0"
 
     def set(self, value: str):
         """Set by actual value."""
-        for val, desc in self.choices:
-            if str(val) == value:
-                super().set(desc)
-                return
-        super().set("")
+        # Try to find in choices first
+        if value in self.reverse_map:
+            super().set(self.reverse_map[value])
+            return
+        
+        # Set as custom numeric value
+        try:
+            int(value)
+            super().set(value)
+        except ValueError:
+            super().set("")
 
 
 class HexEntryWidget(ttk.Frame):

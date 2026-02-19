@@ -369,6 +369,85 @@ class TestFieldCollectionAndProtocolCreation:
             root.destroy()
 
 
+class TestPortFieldModification:
+    """Test TCP/UDP port field modification.
+    
+    BUG-004: TCP/UDP sport and dport fields cannot be modified
+    
+    Discovered: 2026-02-19
+    Classification: REINTRODUCED
+    
+    The bug was caused by Scapy's ShortEnumField not having an 'enum' attribute.
+    It stores enum values in 'i2s' (int to string) attribute instead.
+    This caused port fields to be mapped to 'short_enum' type with no choices.
+    """
+    
+    def test_tcp_sport_field_type(self):
+        """TCP sport field should be 'short' type, not 'short_enum'."""
+        from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+        
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_protocol_fields("TCP")
+        sport_field = next((f for f in fields if f.name == "sport"), None)
+        
+        assert sport_field is not None
+        assert sport_field.field_type == "short", \
+            f"TCP sport field type should be 'short', got '{sport_field.field_type}'"
+    
+    def test_tcp_dport_field_type(self):
+        """TCP dport field should be 'short' type, not 'short_enum'."""
+        from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+        
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_protocol_fields("TCP")
+        dport_field = next((f for f in fields if f.name == "dport"), None)
+        
+        assert dport_field is not None
+        assert dport_field.field_type == "short", \
+            f"TCP dport field type should be 'short', got '{dport_field.field_type}'"
+    
+    def test_udp_sport_field_type(self):
+        """UDP sport field should be 'short' type, not 'short_enum'."""
+        from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+        
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_protocol_fields("UDP")
+        sport_field = next((f for f in fields if f.name == "sport"), None)
+        
+        assert sport_field is not None
+        assert sport_field.field_type == "short", \
+            f"UDP sport field type should be 'short', got '{sport_field.field_type}'"
+    
+    def test_udp_dport_field_type(self):
+        """UDP dport field should be 'short' type, not 'short_enum'."""
+        from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+        
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_protocol_fields("UDP")
+        dport_field = next((f for f in fields if f.name == "dport"), None)
+        
+        assert dport_field is not None
+        assert dport_field.field_type == "short", \
+            f"UDP dport field type should be 'short', got '{dport_field.field_type}'"
+    
+    def test_port_field_has_choices(self):
+        """Port fields should have enum choices from Scapy (well-known ports)."""
+        from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+        
+        adapter = ScapyProtocolAdapter()
+        fields = adapter.get_protocol_fields("TCP")
+        sport_field = next((f for f in fields if f.name == "sport"), None)
+        
+        # Field should have choices (well-known ports)
+        assert sport_field.choices is not None
+        assert len(sport_field.choices) > 0, "Port field should have enum choices"
+        
+        # Check for common ports
+        choice_values = [c[0] for c in sport_field.choices]
+        assert 80 in choice_values, "HTTP port (80) should be in choices"
+        assert 443 in choice_values, "HTTPS port (443) should be in choices"
+
+
 # Document the discovered bugs
 BUG_REGISTRY = {
     "BUG-001": {
@@ -395,6 +474,23 @@ BUG_REGISTRY = {
         "tests": [
             "test_collect_values_excludes_auto_calculated",
             "test_protocol_creation_with_collected_values",
+        ],
+    },
+    "BUG-004": {
+        "date_discovered": "2026-02-19",
+        "title": "TCP/UDP Port Fields Cannot Be Modified",
+        "description": "Scapy ShortEnumField enum detection failed (checked for 'enum' attr instead of 'i2s')",
+        "error_message": "Port fields rendered as EnumWidget without choices, preventing custom port entry",
+        "severity": "HIGH",
+        "classification": "REINTRODUCED",
+        "status": "FIXED",
+        "fix": "Changed enum detection from 'hasattr(field_desc, \"enum\")' to 'hasattr(field_desc, \"i2s\")' in scapy_adapter.py",
+        "tests": [
+            "test_tcp_sport_field_type",
+            "test_tcp_dport_field_type",
+            "test_udp_sport_field_type",
+            "test_udp_dport_field_type",
+            "test_port_field_has_choices",
         ],
     }
 }
