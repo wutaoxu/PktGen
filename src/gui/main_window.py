@@ -6,14 +6,8 @@ from tkinter import messagebox, ttk
 from src.core.action_history import ActionHistory
 from src.core.packet import PacketBuilder
 from src.core.protocol.base_protocol import BaseProtocol
-from src.core.protocol.ethernet import (
-    EthernetProtocol,
-    IPProtocol,
-    TCPProtocol,
-    UDPProtocol,
-)
+from src.core.protocol.factory import ProtocolFactory
 from src.core.protocol.validator import ProtocolValidator
-from src.core.protocol.vxlan import VXLANProtocol
 from src.gui.drag_manager import DragManager
 from src.gui.fields import FieldManager
 from src.gui.template_manager import TemplateManager
@@ -36,6 +30,9 @@ class MainWindow:
         # Field manager (refactored from FieldGenerator)
         self.field_manager = FieldManager(config_dir="src/config")
         self.field_widgets: dict = {}
+
+        # Protocol factory for creating protocol instances from Scapy
+        self.protocol_factory = ProtocolFactory()
 
         # Action history for undo/redo
         self.action_history = ActionHistory(max_history=20)
@@ -529,21 +526,13 @@ class MainWindow:
         protocol_name = self.current_protocol_name
 
         try:
-            # Collect field values
+            # Collect field values (only modified ones)
             field_values = self.field_manager.collect_values()
 
-            protocol: BaseProtocol | None = None
-
-            if protocol_name == "Ethernet":
-                protocol = EthernetProtocol(**field_values)
-            elif protocol_name == "IP":
-                protocol = IPProtocol(**field_values)
-            elif protocol_name == "TCP":
-                protocol = TCPProtocol(**field_values)
-            elif protocol_name == "UDP":
-                protocol = UDPProtocol(**field_values)
-            elif protocol_name == "VXLAN":
-                protocol = VXLANProtocol(**field_values)
+            # Create protocol using factory
+            protocol = self.protocol_factory.create_protocol(
+                protocol_name, field_values
+            )
 
             if protocol:
                 # Validate protocol before adding
@@ -618,51 +607,8 @@ class MainWindow:
             Packet bytes or None if Scapy execution fails.
         """
         try:
-            from scapy.all import IP, TCP, UDP, Ether
-
-            # Build packet layer by layer
-            scapy_layers = []
-            for protocol in self.builder.protocols:
-                layer = None
-                kwargs = {}
-
-                for k, v in protocol.fields.items():
-                    # Skip empty strings (auto-calculated fields)
-                    if v == "":
-                        continue
-
-                    # Convert numeric fields to int
-                    if k in ["type", "ttl", "len", "chksum", "sport", "dport", "seq", "ack"]:
-                        try:
-                            # Handle hex values (0x prefix) and decimal
-                            if isinstance(v, str):
-                                v = int(v, 0)
-                            else:
-                                v = int(v)
-                        except (ValueError, TypeError):
-                            # If conversion fails, skip this field
-                            continue
-
-                    kwargs[k] = v
-
-                if protocol.name == "Ethernet":
-                    layer = Ether(**kwargs)
-                elif protocol.name == "IP":
-                    layer = IP(**kwargs)
-                elif protocol.name == "TCP":
-                    layer = TCP(**kwargs)
-                elif protocol.name == "UDP":
-                    layer = UDP(**kwargs)
-
-                if layer:
-                    scapy_layers.append(layer)
-
-            if scapy_layers:
-                packet = scapy_layers[0]
-                for layer in scapy_layers[1:]:
-                    packet = packet / layer
-                return bytes(packet)
-            return None
+            # Use ProtocolFactory to build packet with Scapy
+            return self.protocol_factory.build_packet_scapy(self.builder.protocols)
         except Exception as e:
             # Fall back to custom build if Scapy fails
             print(f"Scapy build error: {e}")
@@ -930,20 +876,10 @@ class MainWindow:
 
     def _create_protocol_from_data(self, name: str, fields: dict):
         """Create protocol instance from saved data."""
-        protocol_map = {
-            "Ethernet": EthernetProtocol,
-            "IP": IPProtocol,
-            "TCP": TCPProtocol,
-            "UDP": UDPProtocol,
-            "VXLAN": VXLANProtocol,
-        }
-
-        protocol_class = protocol_map.get(name)
-        if protocol_class:
-            try:
-                return protocol_class(**fields)
-            except Exception as e:
-                print(f"Error creating {name}: {e}")
+        try:
+            return self.protocol_factory.create_protocol(name, fields)
+        except Exception as e:
+            print(f"Error creating {name}: {e}")
         return None
 
     def _populate_template_menu(self, menu: tk.Menu) -> None:

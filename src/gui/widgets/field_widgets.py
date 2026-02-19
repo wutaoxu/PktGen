@@ -105,43 +105,24 @@ class MACEntryWidget(ValidatedEntry):
 
 
 class NumberEntryWidget(ttk.Frame):
-    """Number entry with range validation and auto-calculate checkbox."""
+    """Number entry with range validation."""
 
     def __init__(
         self,
         parent,
         min_val: Optional[int] = None,
         max_val: Optional[int] = None,
-        auto: bool = False,
         **kwargs,
     ):
         super().__init__(parent)
         self.min_val = min_val
         self.max_val = max_val
-        self.auto_var = tk.BooleanVar(value=auto)
 
         # Entry
         self.entry = ttk.Entry(self, **kwargs)
         self.entry.pack(side="left", fill="x", expand=True)
 
-        # Auto calculate checkbox
-        if auto:
-            self.auto_cb = ttk.Checkbutton(
-                self, text="自动", variable=self.auto_var, command=self._on_auto_toggle
-            )
-            self.auto_cb.pack(side="left", padx=(5, 0))
-            self._on_auto_toggle()
-
-    def _on_auto_toggle(self):
-        """Toggle entry state based on auto checkbox."""
-        if self.auto_var.get():
-            self.entry.configure(state="disabled")
-        else:
-            self.entry.configure(state="normal")
-
     def get(self) -> str:
-        if self.auto_var.get():
-            return ""  # Auto calculated
         return self.entry.get()
 
     def set(self, value: str):
@@ -242,34 +223,16 @@ class EnumWidget(ttk.Combobox):
 
 
 class HexEntryWidget(ttk.Frame):
-    """Hexadecimal number entry with auto-calculate checkbox."""
+    """Hexadecimal number entry."""
 
-    def __init__(self, parent, auto: bool = False, **kwargs):
+    def __init__(self, parent, **kwargs):
         super().__init__(parent)
-        self.auto_var = tk.BooleanVar(value=auto)
 
         # Entry
         self.entry = ttk.Entry(self, **kwargs)
         self.entry.pack(side="left", fill="x", expand=True)
 
-        # Auto calculate checkbox
-        if auto:
-            self.auto_cb = ttk.Checkbutton(
-                self, text="自动", variable=self.auto_var, command=self._on_auto_toggle
-            )
-            self.auto_cb.pack(side="left", padx=(5, 0))
-            self._on_auto_toggle()
-
-    def _on_auto_toggle(self):
-        """Toggle entry state based on auto checkbox."""
-        if self.auto_var.get():
-            self.entry.configure(state="disabled")
-        else:
-            self.entry.configure(state="normal")
-
     def get(self) -> str:
-        if self.auto_var.get():
-            return ""  # Auto calculated
         return self.entry.get()
 
     def set(self, value: str):

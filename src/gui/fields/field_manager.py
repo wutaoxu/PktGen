@@ -32,6 +32,7 @@ class FieldManager:
 
         self._current_widgets: Dict[str, Any] = {}
         self._current_protocol = ""
+        self._current_fields: Dict[str, FieldInfo] = {}
         self._is_updating = False
         self._resize_after_id: Optional[str] = None
 
@@ -60,6 +61,9 @@ class FieldManager:
         if not fields:
             self._show_error_message(parent_frame, protocol_name)
             return {}
+
+        # Save field definitions for later comparison
+        self._current_fields = {f.name: f for f in fields}
 
         # Create layout
         self.layout = FieldLayout(parent_frame)
@@ -117,7 +121,6 @@ class FieldManager:
         if field.field_type in ["short", "byte", "int"]:
             widget_kwargs["min_val"] = field.min_value
             widget_kwargs["max_val"] = field.max_value
-            widget_kwargs["auto"] = field.auto_calculated
         elif field.field_type == "flags":
             widget_kwargs["flags"] = [
                 ("S", "SYN"),
@@ -219,29 +222,78 @@ class FieldManager:
         label.grid(row=0, column=0, pady=20)
 
     def collect_values(self) -> Dict[str, Any]:
-        """Collect all field values from current widgets.
-
+        """Collect field values that differ from Scapy defaults.
+        
+        Only returns fields where the user has modified the value from
+        Scapy's default. This ensures the generated Scapy command only
+        includes explicitly set fields.
+        
         Returns:
-            Dictionary mapping field names to their values
+            Dictionary mapping field names to their modified values
         """
         values = {}
         
-        # Get accepted fields for current protocol
-        from src.core.config import PROTOCOL_ACCEPTED_FIELDS
-        accepted_fields = PROTOCOL_ACCEPTED_FIELDS.get(self._current_protocol, set())
-
         for field_name, widget in self._current_widgets.items():
-            # Only collect fields that protocol class accepts
-            if field_name not in accepted_fields:
+            if not hasattr(widget, "get"):
                 continue
                 
-            if hasattr(widget, "get"):
-                val = widget.get()
-                # Skip empty values
-                if val:
-                    values[field_name] = val
-
+            current_val = widget.get()
+            field_info = self._current_fields.get(field_name)
+            
+            if not field_info:
+                continue
+            
+            # Get Scapy default value
+            default_val = field_info.default
+            
+            # Convert current value to appropriate type for comparison
+            converted_val = self._convert_value(current_val, field_info.field_type, default_val)
+            
+            # Only include if value differs from default
+            if converted_val is not None and converted_val != default_val:
+                values[field_name] = converted_val
+        
         return values
+    
+    def _convert_value(self, value: str, field_type: str, default_val: Any = None) -> Any:
+        """Convert string value to appropriate type based on field type.
+        
+        Args:
+            value: String value from widget
+            field_type: Type of the field
+            default_val: The default value for type inference
+            
+        Returns:
+            Converted value or None if empty/invalid
+        """
+        if not value or value.strip() == "":
+            return None
+        
+        try:
+            # Handle bytes type (e.g., b'')
+            if isinstance(default_val, bytes):
+                # If value looks like b'...', extract content
+                if value.startswith("b'") and value.endswith("'"):
+                    inner = value[2:-1]
+                    return inner.encode() if inner else b''
+                return value.encode() if value else b''
+            
+            # Handle FlagValue type
+            if field_type == "flags":
+                return value if value else None
+            
+            # Handle numeric types based on field_type OR default_val type
+            if field_type in ["short", "byte", "int"] or isinstance(default_val, int):
+                # Handle hex values (0x prefix) and decimal
+                return int(value, 0)
+            elif field_type in ["hex_short", "hex_byte"]:
+                return int(value, 16) if value.startswith("0x") else int(value)
+            elif field_type == "string":
+                return value
+            else:
+                return value
+        except (ValueError, TypeError):
+            return value  # Return as-is if conversion fails
 
     def reset_to_defaults(self, protocol_name: str) -> None:
         """Reset all fields to their default values."""
