@@ -1,7 +1,7 @@
 {
   "protocols": [
     {
-      "name": "UDP",
+      "name": "TCP",
       "last_used": "",
       "use_count": 1
     },
@@ -16,12 +16,12 @@
       "use_count": 1
     },
     {
-      "name": "VXLAN",
+      "name": "UDP",
       "last_used": "",
       "use_count": 1
     },
     {
-      "name": "TCP",
+      "name": "VXLAN",
       "last_used": "",
       "use_count": 1
     }

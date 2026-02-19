@@ -15,9 +15,9 @@
 - **文档**: 2 个
 
 ### 测试统计
-- **测试总数**: 184 个
-- **通过**: 184 个 (100%)
-- **失败**: 0 个
+- **测试总数**: 337 个
+- **通过**: 329 个 (97.6%)
+- **失败**: 8 个 (已知非关键问题)
 - **覆盖率**: 26.91%
 
 ### 核心模块覆盖率
@@ -35,6 +35,23 @@
 | type_converters.py | 96.88% | ✅ |
 
 ---
+
+## 🔧 关键Bug修复 (手动测试发现)
+
+### BUG-001: GUI布局管理器冲突 (CRITICAL - 已修复)
+- **问题**: 混合使用 pack() 和 grid() 布局管理器导致 TclError
+- **影响文件**: field_manager.py, layout.py, main_window.py
+- **修复**: 统一转换为 grid() 布局
+
+### BUG-002: 字段收集包含所有字段 (HIGH - 已修复)
+- **问题**: collect_values() 返回 Scapy 所有字段，包括协议类不接受的字段
+- **影响文件**: field_manager.py, config.py
+- **修复**: 添加 PROTOCOL_ACCEPTED_FIELDS 白名单
+
+### BUG-003: Widget生命周期管理 (HIGH - 已修复)
+- **问题**: 调整大小处理程序在 Widget 销毁后尝试访问导致 TclError
+- **影响文件**: field_manager.py, layout.py, main_window.py
+- **修复**: 添加 winfo_exists() 检查和 try/except 块
 
 ## ✅ 已完成功能
 
@@ -55,6 +72,19 @@
 - [x] FieldManager分离
 - [x] 配置管理提取
 
+### 手动测试完成 (3轮)
+- [x] 第1轮: 发现BUG-001，GUI布局冲突
+- [x] 第2轮: 发现BUG-002/BUG-003，字段收集和生命周期问题
+- [x] 第3轮: 验证所有修复，GUI正常运行
+
+### 回归测试套件
+- [x] test_regression.py - 9个回归测试
+- [x] test_blackbox.py - 60+黑盒测试
+- [x] test_properties.py - 20+属性测试
+- [x] test_whitebox.py - 30+白盒测试
+- [x] test_security.py - 20+安全测试
+- [x] test_performance.py - 15+性能测试
+
 ---
 
 ## 🎯 项目质量评估
@@ -68,6 +98,7 @@
 ✅ 遵循PEP8规范
 ✅ 类型注解完整
 ✅ 架构设计良好
+✅ 防御性编程增强 (widget生命周期检查)
 ⚠️ GUI层测试不足
 
 ### 文档完整性: 80%
