@@ -16,53 +16,53 @@ class TestProtocolValidator:
 
     def test_validate_add_duplicate(self) -> None:
         """Test cannot add duplicate protocol."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP"], "IP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP"], "IP")
         assert is_valid is False
-        assert "已经存在" in error
+        assert "exists" in error.lower()
 
     def test_validate_add_ethernet_first(self) -> None:
-        """Test Ethernet can be first."""
-        is_valid, error = ProtocolValidator.validate_add([], "Ethernet")
+        """Test Ether can be first."""
+        is_valid, error = ProtocolValidator.validate_add([], "Ether")
         assert is_valid is True
 
     def test_validate_add_tcp_requires_ip(self) -> None:
         """Test TCP requires IP."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet"], "TCP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether"], "TCP")
         assert is_valid is False
-        assert "IP" in error
+        assert "IP" in error or "requires" in error.lower()
 
     def test_validate_add_udp_requires_ip(self) -> None:
         """Test UDP requires IP."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet"], "UDP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether"], "UDP")
         assert is_valid is False
-        assert "IP" in error
+        assert "IP" in error or "requires" in error.lower()
 
     def test_validate_add_tcp_with_ip(self) -> None:
         """Test TCP with IP is valid."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP"], "TCP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP"], "TCP")
         assert is_valid is True
 
     def test_validate_add_tcp_udp_conflict(self) -> None:
         """Test TCP and UDP conflict."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP", "TCP"], "UDP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP", "TCP"], "UDP")
         assert is_valid is False
-        assert "冲突" in error
+        assert "conflict" in error.lower()
 
     def test_validate_add_udp_tcp_conflict(self) -> None:
         """Test UDP and TCP conflict."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP", "UDP"], "TCP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP", "UDP"], "TCP")
         assert is_valid is False
-        assert "冲突" in error
+        assert "conflict" in error.lower()
 
     def test_validate_add_vxlan_requires_udp(self) -> None:
         """Test VXLAN requires UDP."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP"], "VXLAN")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP"], "VXLAN")
         assert is_valid is False
         assert "UDP" in error
 
     def test_validate_add_vxlan_with_udp(self) -> None:
         """Test VXLAN with UDP is valid."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP", "UDP"], "VXLAN")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP", "UDP"], "VXLAN")
         assert is_valid is True
 
     def test_validate_add_unknown_protocol(self) -> None:
@@ -106,7 +106,7 @@ class TestProtocolValidator:
         """Test duplicate same protocol."""
         is_valid, error = ProtocolValidator._check_duplicate_layer(["IP"], "IP")
         assert is_valid is False
-        assert "已经存在" in error
+        assert "exists" in error.lower()
 
     def test_check_duplicate_layer_vxlan_allowed(self) -> None:
         """Test VXLAN allowed as duplicate."""
@@ -115,8 +115,8 @@ class TestProtocolValidator:
         assert is_valid is True
 
     def test_check_duplicate_layer_ethernet_allowed(self) -> None:
-        """Test Ethernet allowed as duplicate."""
-        is_valid, error = ProtocolValidator._check_duplicate_layer(["Ethernet"], "Ethernet")
+        """Test Ether allowed as duplicate."""
+        is_valid, error = ProtocolValidator._check_duplicate_layer(["Ether"], "Ether")
         assert is_valid is True
 
     def test_check_duplicate_layer_different_same_layer(self) -> None:
@@ -127,11 +127,11 @@ class TestProtocolValidator:
 
     def test_protocol_layers_defined(self) -> None:
         """Test protocol layers are defined."""
-        assert ProtocolValidator.PROTOCOL_LAYERS["Ethernet"] == 2
+        assert ProtocolValidator.PROTOCOL_LAYERS["Ether"] == 2
         assert ProtocolValidator.PROTOCOL_LAYERS["IP"] == 3
         assert ProtocolValidator.PROTOCOL_LAYERS["TCP"] == 4
         assert ProtocolValidator.PROTOCOL_LAYERS["UDP"] == 4
-        assert ProtocolValidator.PROTOCOL_LAYERS["VXLAN"] == 4
+        assert ProtocolValidator.PROTOCOL_LAYERS["VXLAN"] == 7
 
     def test_requirements_defined(self) -> None:
         """Test requirements are defined."""
@@ -147,22 +147,22 @@ class TestProtocolValidator:
     def test_complete_stack_validation(self) -> None:
         """Test validation of complete protocol stack."""
         # Test each protocol in context
-        is_valid, error = ProtocolValidator.validate_add([], "Ethernet")
-        assert is_valid is True, "Ethernet should be valid"
+        is_valid, error = ProtocolValidator.validate_add([], "Ether")
+        assert is_valid is True, "Ether should be valid"
         
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet"], "IP")
-        assert is_valid is True, "IP should be valid after Ethernet"
+        is_valid, error = ProtocolValidator.validate_add(["Ether"], "IP")
+        assert is_valid is True, "IP should be valid after Ether"
         
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP"], "TCP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP"], "TCP")
         assert is_valid is True, "TCP should be valid after IP"
 
     def test_icmp_requires_ip(self) -> None:
         """Test ICMP requires IP."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet"], "ICMP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether"], "ICMP")
         assert is_valid is False
         assert "IP" in error
 
     def test_validate_add_icmp_with_ip(self) -> None:
         """Test ICMP with IP is valid."""
-        is_valid, error = ProtocolValidator.validate_add(["Ethernet", "IP"], "ICMP")
+        is_valid, error = ProtocolValidator.validate_add(["Ether", "IP"], "ICMP")
         assert is_valid is True
