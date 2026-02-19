@@ -6,10 +6,13 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable, Dict, List, Optional
 
+from src.core.protocol.scapy_adapter import ScapyProtocolAdapter
+
 
 class ProtocolSelector(ttk.Frame):
     """
     Protocol selection component with search, recent protocols, and view modes.
+    Automatically discovers all available Scapy protocols.
 
     Layout:
         [Search Entry] [View Toggle Buttons]
@@ -17,17 +20,59 @@ class ProtocolSelector(ttk.Frame):
         [Protocol List (Treeview)]
     """
 
+    # Protocol to OSI layer mapping for categorization
+    PROTOCOL_LAYERS = {
+        # Layer 2 - Data Link
+        "Ether": "L2-DataLink",
+        "Dot3": "L2-DataLink",
+        "Dot11": "L2-DataLink",
+        "ARP": "L2-DataLink",
+        "LLC": "L2-DataLink",
+        "STP": "L2-DataLink",
+        # Layer 3 - Network
+        "IP": "L3-Network",
+        "IPv6": "L3-Network",
+        "ICMP": "L3-Network",
+        "ICMPv6": "L3-Network",
+        "IGMP": "L3-Network",
+        "GRE": "L3-Network",
+        "IPsec": "L3-Network",
+        # Layer 4 - Transport
+        "TCP": "L4-Transport",
+        "UDP": "L4-Transport",
+        "SCTP": "L4-Transport",
+        "DCCP": "L4-Transport",
+        # Layer 5-7 - Application/Tunnel
+        "VXLAN": "L5-7-App",
+        "DHCP": "L5-7-App",
+        "DNS": "L5-7-App",
+        "HTTP": "L5-7-App",
+        "HTTPRequest": "L5-7-App",
+        "HTTPResponse": "L5-7-App",
+        "FTP": "L5-7-App",
+        "SSH": "L5-7-App",
+        "Telnet": "L5-7-App",
+        "SNMP": "L5-7-App",
+        "NTP": "L5-7-App",
+        "BOOTP": "L5-7-App",
+        "TFTP": "L5-7-App",
+        "SIP": "L5-7-App",
+        "RTP": "L5-7-App",
+        "RTCP": "L5-7-App",
+        "TLS": "L5-7-App",
+        "SSL": "L5-7-App",
+    }
+
     def __init__(
         self,
         parent,
-        protocols_by_layer: Dict[str, Dict[str, str]],
         on_select_callback: Callable[[str], None],
         config_dir: str = "src/config",
     ):
         super().__init__(parent)
-        self.protocols_by_layer = protocols_by_layer
         self.on_select_callback = on_select_callback
         self.config_dir = config_dir
+        self.adapter = ScapyProtocolAdapter()
 
         # State
         self.view_mode = "hierarchical"  # 'hierarchical' or 'flat'
@@ -172,6 +217,32 @@ class ProtocolSelector(ttk.Frame):
         self.view_mode = mode
         self._populate_protocol_list()
 
+    def _get_protocols_by_layer(self) -> Dict[str, Dict[str, str]]:
+        """Get all available protocols organized by OSI layer.
+
+        Returns:
+            Dictionary mapping layer names to protocol dictionaries.
+        """
+        protocols_by_layer: Dict[str, Dict[str, str]] = {
+            "L2-DataLink": {},
+            "L3-Network": {},
+            "L4-Transport": {},
+            "L5-7-App": {},
+            "Other": {},
+        }
+
+        available_protocols = self.adapter.get_available_protocols()
+
+        for protocol_name in available_protocols:
+            layer = self.PROTOCOL_LAYERS.get(protocol_name, "Other")
+            # Get field count as description
+            fields = self.adapter.get_protocol_fields(protocol_name)
+            desc = f"{len(fields)} 个字段"
+            protocols_by_layer[layer][protocol_name] = desc
+
+        # Remove empty layers
+        return {k: v for k, v in protocols_by_layer.items() if v}
+
     def _populate_protocol_list(self, filter_text: str = ""):
         """Populate the treeview with protocols."""
         # Clear existing
@@ -181,9 +252,12 @@ class ProtocolSelector(ttk.Frame):
         self.protocol_list.clear()
         filter_lower = filter_text.lower()
 
+        # Get protocols organized by layer
+        protocols_by_layer = self._get_protocols_by_layer()
+
         if self.view_mode == "hierarchical":
             # Hierarchical view by layer
-            for layer_name, protocols in self.protocols_by_layer.items():
+            for layer_name, protocols in protocols_by_layer.items():
                 # Filter protocols in this layer
                 matching = [
                     (name, desc)
@@ -209,7 +283,7 @@ class ProtocolSelector(ttk.Frame):
                         self.protocol_list.append((layer_name, protocol_name))
         else:
             # Flat view - all protocols in one list
-            for layer_name, protocols in self.protocols_by_layer.items():
+            for layer_name, protocols in protocols_by_layer.items():
                 for protocol_name, description in protocols.items():
                     if not filter_text or filter_lower in protocol_name.lower():
                         self.tree.insert(

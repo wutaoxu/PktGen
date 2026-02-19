@@ -61,12 +61,12 @@ class ScapyProtocolAdapter:
         """Load available Scapy protocol classes."""
         try:
             from scapy.all import (
-                Ether, IP, TCP, UDP, ARP, ICMP, 
-                IPv6, GRE, VXLAN, DHCP, DNS,
+                Ether, IP, TCP, UDP, ARP, ICMP,
+                IPv6, GRE, VXLAN, DHCP, DNS, LLC,
             )
 
             self.protocols = {
-                "Ethernet": Ether,
+                "Ether": Ether,
                 "IP": IP,
                 "TCP": TCP,
                 "UDP": UDP,
@@ -77,6 +77,7 @@ class ScapyProtocolAdapter:
                 "VXLAN": VXLAN,
                 "DHCP": DHCP,
                 "DNS": DNS,
+                "LLC": LLC,
             }
         except ImportError:
             self.protocols = {}

@@ -43,24 +43,6 @@ class MainWindow:
         # Drag manager for protocol reordering
         self.drag_manager = None
 
-        # 协议分层数据结构
-        self.protocols_by_layer = {
-            "链路层": {
-                "Ethernet": "以太网协议 - 数据链路层",
-            },
-            "网络层": {
-                "IP": "IPv4协议 - 网络层",
-                "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网 ⭐",
-            },
-            "传输层": {
-                "TCP": "TCP协议 - 传输层（可靠传输）",
-                "UDP": "UDP协议 - 传输层（无连接）",
-            },
-            "隧道层": {
-                "VXLAN": "VXLAN隧道协议 - 虚拟可扩展局域网 ⭐",
-            },
-        }
-
         # 配置ttk样式 - 增大字体
         self._configure_styles()
 
@@ -326,7 +308,6 @@ class MainWindow:
         # 协议选择器
         self.protocol_selector = ProtocolSelector(
             left_frame,
-            self.protocols_by_layer,
             on_select_callback=self._on_protocol_selected,
             config_dir="src/config",
         )

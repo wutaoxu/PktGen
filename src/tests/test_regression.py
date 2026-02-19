@@ -120,7 +120,7 @@ class TestProtocolSelectionWorkflow:
             container.pack()
             
             # Test generating fields for each protocol
-            protocols = ["Ethernet", "IP", "TCP", "UDP", "VXLAN"]
+            protocols = ["Ether", "IP", "TCP", "UDP", "VXLAN"]
             
             for protocol in protocols:
                 # Clear container
