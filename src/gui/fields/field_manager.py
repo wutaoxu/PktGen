@@ -189,9 +189,16 @@ class FieldManager:
         # Recreate fields with new layout
         self._is_updating = True
         try:
-            self.layout.clear()
-            self._current_widgets.clear()
-            self._create_field_widgets(self.layout.fields_frame, fields, protocol_name)
+            # Check if layout still exists before clearing
+            if self.layout and hasattr(self.layout, 'fields_frame') and self.layout.fields_frame:
+                try:
+                    self.layout.fields_frame.winfo_exists()
+                    self.layout.clear()
+                    self._current_widgets.clear()
+                    self._create_field_widgets(self.layout.fields_frame, fields, protocol_name)
+                except tk.TclError:
+                    # Widget was destroyed, skip resize
+                    pass
 
             # Restore values
             for name, value in saved_values.items():
@@ -218,12 +225,20 @@ class FieldManager:
             Dictionary mapping field names to their values
         """
         values = {}
+        
+        # Get accepted fields for current protocol
+        from src.core.config import PROTOCOL_ACCEPTED_FIELDS
+        accepted_fields = PROTOCOL_ACCEPTED_FIELDS.get(self._current_protocol, set())
 
         for field_name, widget in self._current_widgets.items():
+            # Only collect fields that protocol class accepts
+            if field_name not in accepted_fields:
+                continue
+                
             if hasattr(widget, "get"):
                 val = widget.get()
-                # Skip empty auto-calculated fields
-                if val:  # Only include non-empty values
+                # Skip empty values
+                if val:
                     values[field_name] = val
 
         return values

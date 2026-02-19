@@ -115,6 +115,18 @@ class FieldTypeMapping:
         )
 
 
+# Protocol accepted fields (fields that protocol classes actually accept in __init__)
+# These are the fields that should be collected from GUI and passed to protocol constructors
+PROTOCOL_ACCEPTED_FIELDS = {
+    "Ethernet": {"src", "dst", "type"},
+    "IP": {"src", "dst", "ttl", "chksum"},
+    "TCP": {"sport", "dport", "seq", "ack"},
+    "UDP": {"sport", "dport"},
+    "VXLAN": {"vni", "flags"},
+    "GRE": {"protocol_type", "chksum", "key", "sequence"},
+    "IP-in-IP": {"inner_protocol"},
+}
+
 # Global instances
 PROTOCOL_DEFAULTS = ProtocolDefaults()
 AUTO_CALCULATED_FIELDS = AutoCalculatedFields()

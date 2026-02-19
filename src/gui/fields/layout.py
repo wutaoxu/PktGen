@@ -100,6 +100,15 @@ class FieldLayout:
 
     def clear(self) -> None:
         """Clear all widgets from the layout."""
-        if self.fields_frame:
+        if self.fields_frame and self._widget_exists(self.fields_frame):
             for widget in self.fields_frame.winfo_children():
-                widget.destroy()
+                if self._widget_exists(widget):
+                    widget.destroy()
+    
+    def _widget_exists(self, widget) -> bool:
+        """Check if a widget still exists."""
+        try:
+            widget.winfo_exists()
+            return True
+        except tk.TclError:
+            return False

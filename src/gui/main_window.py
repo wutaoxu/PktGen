@@ -491,11 +491,23 @@ class MainWindow:
         self.current_protocol_name = protocol_name
 
         # Hide hint, show fields
-        self.field_hint_label.grid_forget()
+        try:
+            if self.field_hint_label.winfo_exists():
+                self.field_hint_label.grid_forget()
+        except tk.TclError:
+            # Widget was already destroyed
+            pass
 
         # Clear existing field widgets
-        for widget in self.field_content_frame.winfo_children():
-            widget.destroy()
+        try:
+            for widget in self.field_content_frame.winfo_children():
+                try:
+                    widget.destroy()
+                except tk.TclError:
+                    pass
+        except tk.TclError:
+            # Frame was destroyed
+            pass
 
         # Generate fields dynamically
         self.field_widgets = self.field_manager.generate_fields(
