@@ -6,6 +6,14 @@ This module provides abstracted field handling for any Scapy protocol.
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Type
 
+# Import Scapy - use import * to get all protocol classes
+try:
+    from scapy.all import *
+    import scapy.packet
+    SCAPY_AVAILABLE = True
+except ImportError:
+    SCAPY_AVAILABLE = False
+
 # Scapy field type mapping to GUI widget types
 FIELD_TYPE_MAP = {
     "MACField": "mac",
@@ -17,21 +25,103 @@ FIELD_TYPE_MAP = {
     "ByteField": "byte",
     "ByteEnumField": "byte",
     "IntField": "int",
+    "LongField": "int",
     "XShortField": "hex_short",
     "XByteField": "hex_byte",
+    "XIntField": "hex_int",
     "FlagsField": "flags",
     "StrField": "string",
     "StrFixedLenField": "string",
     "StrLenField": "string",
+    "FieldListField": "string",
 }
 
-# Auto-calculated fields by Scapy
+# Top 100 most commonly used Scapy protocols
+COMMON_PROTOCOLS = [
+    # Layer 2 - Data Link (1-15)
+    "Ether", "Dot3", "Dot11", "ARP", "LLC", "STP", "Dot1Q", "Dot1AD",
+    "EAPOL", "EAP", "PPP", "PPPoE", "L2TP", "FDDI", "CookLinux",
+    
+    # Layer 3 - Network (16-40)
+    "IP", "IPv6", "ICMP", "ICMPv6", "IGMP", "IGMPv3",
+    "GRE", "IPsec", "AH", "ESP",
+    "OSPF", "OSPF_Hdr", "OSPF_Hello", "OSPF_LSA_Hdr",
+    "BGP", "RIP", "ISAKMP", "VRRP", "HSRP",
+    
+    # Layer 4 - Transport (41-50)
+    "TCP", "UDP", "SCTP", "DCCP",
+    
+    # Layer 5-7 - Application (51-100)
+    # DNS and DHCP
+    "DNS", "DNSQR", "DNSRR", "DHCP", "BOOTP",
+    # HTTP/Web
+    "HTTP", "HTTPRequest", "HTTPResponse",
+    # Mail
+    "SMTP", "SMTPData", "POP3", "IMAP4",
+    # Remote access
+    "SSH", "Telnet", "RDP", "VNC",
+    # File transfer
+    "FTP", "TFTP", "SMB", "SMBNegociate",
+    # Network management
+    "SNMP", "SNMPget", "SNMPnext", "SNMPset", "SNMPvarbind",
+    # Time
+    "NTP", "NTPHeader",
+    # Voice/Video
+    "SIP", "SDP", "RTP", "RTCP",
+    # Database
+    "MySQL", "TDS", "Postgres",
+    # Tunnel/VPN
+    "VXLAN", "Geneve", "GTP", "GTPv2",
+    # Industrial
+    "ModbusTCP", "ModbusADU", "ModbusPDU",
+    # Other common
+    "NetBIOS", "NetBIOS_DS", "NetBIOS_SS",
+    "LLMNR", "MDNS", "SSDP",
+    "Kerberos", "LDAP", "LDAP_Search",
+]
+
+# Auto-calculated fields by protocol
 AUTO_CALCULATED_FIELDS = {
     "Ether": [],
+    "Dot3": [],
+    "Dot11": [],
+    "ARP": [],
+    "LLC": [],
+    "STP": [],
+    "Dot1Q": [],
+    "Dot1AD": [],
+    "PPP": [],
+    "PPPoE": [],
+    "L2TP": [],
     "IP": ["len", "chksum"],
+    "IPv6": ["plen"],
+    "ICMP": ["chksum"],
+    "ICMPv6": ["cksum"],
+    "IGMP": [],
+    "IGMPv3": [],
+    "GRE": [],
+    "AH": [],
+    "ESP": [],
+    "OSPF": ["chksum"],
+    "OSPF_Hdr": ["chksum"],
+    "BGP": [],
+    "RIP": [],
+    "VRRP": [],
+    "ISAKMP": [],
     "TCP": ["chksum", "dataofs"],
     "UDP": ["len", "chksum"],
+    "SCTP": ["chksum"],
+    "DCCP": [],
+    "DNS": [],
+    "DHCP": [],
+    "BOOTP": [],
+    "HTTP": [],
+    "SNMP": [],
+    "NTP": [],
+    "SIP": [],
+    "RTP": [],
     "VXLAN": [],
+    "ModbusTCP": [],
 }
 
 
@@ -58,29 +148,30 @@ class ScapyProtocolAdapter:
         self._load_scapy_protocols()
 
     def _load_scapy_protocols(self) -> None:
-        """Load available Scapy protocol classes."""
-        try:
-            from scapy.all import (
-                Ether, IP, TCP, UDP, ARP, ICMP,
-                IPv6, GRE, VXLAN, DHCP, DNS, LLC,
-            )
-
-            self.protocols = {
-                "Ether": Ether,
-                "IP": IP,
-                "TCP": TCP,
-                "UDP": UDP,
-                "ARP": ARP,
-                "ICMP": ICMP,
-                "IPv6": IPv6,
-                "GRE": GRE,
-                "VXLAN": VXLAN,
-                "DHCP": DHCP,
-                "DNS": DNS,
-                "LLC": LLC,
-            }
-        except ImportError:
-            self.protocols = {}
+        """Load available Scapy protocol classes dynamically."""
+        self.protocols = {}
+        
+        if not SCAPY_AVAILABLE:
+            return
+        
+        # Get scapy.packet.Packet for isinstance check
+        packet_base = globals().get('Packet')
+        if not packet_base:
+            return
+            
+        # Try to load each protocol from the common list
+        for protocol_name in COMMON_PROTOCOLS:
+            try:
+                protocol_class = globals().get(protocol_name)
+                if (protocol_class and 
+                    isinstance(protocol_class, type) and 
+                    issubclass(protocol_class, packet_base) and
+                    hasattr(protocol_class, 'fields_desc') and
+                    protocol_class.fields_desc):
+                    self.protocols[protocol_name] = protocol_class
+            except Exception:
+                # Skip protocols that can't be loaded
+                continue
 
     def get_available_protocols(self) -> List[str]:
         """Get list of available protocol names."""
