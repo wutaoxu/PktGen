@@ -151,6 +151,9 @@ class ProtocolSelector(ttk.Frame):
         self._create_ui()
         self._populate_protocol_list()
 
+        # Setup global click handler to close dropdown when clicking outside
+        self._setup_global_click_handler()
+
     def _create_ui(self):
         """Create the UI components."""
         # Top row: Search + View Toggle
@@ -456,3 +459,59 @@ class ProtocolSelector(ttk.Frame):
         """Focus the search entry."""
         self.search_entry.focus_set()
         self.search_entry.select_range(0, tk.END)
+
+    def _setup_global_click_handler(self):
+        """Setup global click handler to close dropdown and manage focus."""
+        def on_global_click(event):
+            """Handle clicks outside the dropdown."""
+            # Get click coordinates
+            x, y = event.x_root, event.y_root
+            
+            # Check if click is within search entry or dropdown
+            in_search = self._is_click_inside(x, y, self.search_entry)
+            in_dropdown = self._is_click_inside(x, y, self.dropdown_frame) if self.dropdown_visible else False
+            
+            if in_search or in_dropdown:
+                # Click inside, do nothing
+                return
+            
+            # Click is outside
+            # Hide dropdown if visible
+            if self.dropdown_visible:
+                self.hide_dropdown()
+            
+            # Remove focus from search entry if it has focus
+            try:
+                if self.focus_get() == self.search_entry:
+                    self.master.focus_set()
+            except tk.TclError:
+                pass
+        
+        # Bind to root window using add="+" to avoid overriding existing handlers
+        try:
+            self.winfo_toplevel().bind("<Button-1>", on_global_click, add="+")
+        except tk.TclError:
+            # Window might not be ready, ignore
+            pass
+
+    def _is_click_inside(self, x: int, y: int, widget: tk.Widget) -> bool:
+        """Check if coordinates are inside widget bounds.
+        
+        Args:
+            x: Screen x coordinate
+            y: Screen y coordinate
+            widget: Widget to check
+            
+        Returns:
+            True if coordinates are inside widget
+        """
+        try:
+            widget_x = widget.winfo_rootx()
+            widget_y = widget.winfo_rooty()
+            widget_width = widget.winfo_width()
+            widget_height = widget.winfo_height()
+            
+            return (widget_x <= x <= widget_x + widget_width and
+                    widget_y <= y <= widget_y + widget_height)
+        except tk.TclError:
+            return False

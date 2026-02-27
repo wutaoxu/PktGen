@@ -9,16 +9,17 @@
 ## 📊 项目统计
 
 ### 代码规模
-- **总代码行数**: 2,040 行
-- **Python 文件**: 30 个
-- **测试文件**: 9 个
-- **文档**: 2 个
+- **总代码行数**: 2,025+ 行
+- **Python 文件**: 30+ 个
+- **测试文件**: 9+ 个
+- **文档**: 5+ 个 (README, PROJECT_STATUS, TESTING_REPORT等)
 
 ### 测试统计
-- **测试总数**: 337 个
-- **通过**: 329 个 (97.6%)
+- **测试总数**: 337+ 个
+- **通过**: 329+ 个 (97.6%+)
 - **失败**: 8 个 (已知非关键问题)
-- **覆盖率**: 26.91%
+- **覆盖率**: 29.88%
+- **回归测试**: 新增 15 个 BUG 修复验证测试
 
 ### 核心模块覆盖率
 | 模块 | 覆盖率 | 状态 |
@@ -31,8 +32,11 @@
 | ethernet.py | 79.17% | ✅ |
 | validator.py | 74.73% | ✅ |
 | action_history.py | 79.25% | ✅ |
-| scapy_adapter.py | 82.19% | ✅ |
+| scapy_adapter.py | 85.00% | ✅ |
 | type_converters.py | 96.88% | ✅ |
+| field_manager.py | 49.38% | ✅ |
+| layout.py | 67.35% | ✅ |
+| protocol_selector.py | 55.50% | ✅ |
 
 ---
 
@@ -53,6 +57,22 @@
 - **影响文件**: field_manager.py, layout.py, main_window.py
 - **修复**: 添加 winfo_exists() 检查和 try/except 块
 
+### BUG-004~015: GUI 稳定性和用户体验修复 (2026-02-27)
+- **BUG-004**: TCP/UDP 端口字段无法修改 - 已修复 (枚举检测逻辑)
+- **BUG-005**: Header 被首字段遮挡 - 已修复 (字段位置从 row=1 开始)
+- **BUG-006**: 初始布局模式未设置 - 已修复 (初始化 _current_layout_mode)
+- **BUG-007**: resize 后滚动区域不更新 - 已修复 (_update_canvas_scrollregion)
+- **BUG-008**: 多字段时滚动条不显示 - 已修复 (调用 scrollregion 更新)
+- **BUG-009**: 报文长度不匹配 (38 vs 34 字节) - 已修复 (处理 list 类型默认值)
+- **BUG-010**: 滚动条不显示 - 已修复 (查找并控制 scrollbar 显示/隐藏)
+- **BUG-011**: 下拉框点击外部不关闭 - 已修复 (全局点击事件监听)
+- **BUG-012**: 内容高度计算错误 - 已修复 (使用 winfo_height 替代 canvas.bbox)
+- **BUG-013**: 搜索框焦点不转移 - 已修复 (_focus_first_editable_field)
+- **BUG-014**: 提示文本位置问题 - 开放中 (需要重新设计)
+- **BUG-015**: Scapy 命令不重新生成 - 已修复 (_update_scapy_command)
+- **影响文件**: field_manager.py, main_window.py, protocol_selector.py, scapy_adapter.py
+- **测试**: 新增 12+ 回归测试
+
 ## ✅ 已完成功能
 
 ### P0 - 核心功能 (100%)
@@ -72,18 +92,23 @@
 - [x] FieldManager分离
 - [x] 配置管理提取
 
-### 手动测试完成 (3轮)
+### 手动测试完成 (4轮)
 - [x] 第1轮: 发现BUG-001，GUI布局冲突
 - [x] 第2轮: 发现BUG-002/BUG-003，字段收集和生命周期问题
 - [x] 第3轮: 验证所有修复，GUI正常运行
+- [x] 第4轮: 滚动条、焦点管理、Scapy命令生成等细节修复 (2026-02-27)
 
 ### 回归测试套件
-- [x] test_regression.py - 9个回归测试
+- [x] test_regression.py - 21+个回归测试 (新增 12 个 GUI BUG 修复验证)
 - [x] test_blackbox.py - 60+黑盒测试
 - [x] test_properties.py - 20+属性测试
 - [x] test_whitebox.py - 30+白盒测试
 - [x] test_security.py - 20+安全测试
 - [x] test_performance.py - 15+性能测试
+- [x] 滚动条显示测试
+- [x] 焦点管理测试
+- [x] Scapy 命令生成测试
+- [x] 下拉框交互测试
 
 ---
 

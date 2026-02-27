@@ -1,1 +1,1 @@
-{"protocols": ["TCP", "IP", "Ether", {"name": "UDP", "last_used": "", "use_count": 1}, {"name": "IP", "last_used": "", "use_count": 1}, {"name": "Ether", "last_used": "", "use_count": 1}, {"name": "Ethernet", "last_used": "", "use_count": 1}, {"name": "TCP", "last_used": "", "use_count": 1}, {"name": "VXLAN", "last_used": "", "use_count": 1}]}
+{"protocols": ["IP", "Ether", "UDP", "VXLAN", "L2TP", "TCP", "IPv6", {"name": "UDP", "last_used": "", "use_count": 1}, {"name": "IP", "last_used": "", "use_count": 1}, {"name": "Ether", "last_used": "", "use_count": 1}]}

@@ -194,9 +194,13 @@ class MainWindow:
             pass
 
     def _on_canvas_configure(self, event: tk.Event | None = None) -> None:
-        """Handle canvas resize."""
+        """Handle canvas resize with change detection to prevent flickering."""
         width = self.field_canvas.winfo_width()
-        self.field_canvas.itemconfig(self.canvas_window, width=width)
+        # 检测变化：只有宽度真正变化时才更新，避免不必要的重绘
+        last_width = getattr(self, '_last_canvas_width', 0)
+        if width != last_width:
+            self._last_canvas_width = width
+            self.field_canvas.itemconfig(self.canvas_window, width=width)
 
     def _on_field_mousewheel(self, event: tk.Event) -> None:
         """Handle mouse wheel scrolling for field canvas."""
@@ -230,14 +234,35 @@ class MainWindow:
         self._scroll_enabled = False
 
         def update_scrollregion(event: object = None) -> None:
-            """Update scroll region and show/hide scrollbar based on content."""
+            """Update scroll region and show/hide scrollbar based on content.
+            
+            Includes change detection to prevent unnecessary updates that cause flickering.
+            """
             self.field_canvas.update_idletasks()
             bbox = self.field_canvas.bbox("all")
-            if bbox:
-                content_height = bbox[3] - bbox[1]
-                canvas_height = self.field_canvas.winfo_height()
-
-                if content_height > canvas_height:
+            if not bbox:
+                return
+            
+            content_height = bbox[3] - bbox[1]
+            canvas_height = self.field_canvas.winfo_height()
+            
+            # 检测是否真的需要变化（避免不必要的更新）
+            last_content = getattr(self, '_last_content_height', 0)
+            last_canvas = getattr(self, '_last_canvas_height', 0)
+            
+            # 高度变化小于2像素时忽略（避免微小抖动）
+            if abs(content_height - last_content) < 2 and abs(canvas_height - last_canvas) < 2:
+                return
+            
+            self._last_content_height = content_height
+            self._last_canvas_height = canvas_height
+            
+            needs_scroll = content_height > canvas_height
+            currently_scrolling = self._scroll_enabled
+            
+            # 只有当滚动状态变化时才更新
+            if needs_scroll != currently_scrolling:
+                if needs_scroll:
                     # 需要滚动
                     self.field_canvas.configure(scrollregion=bbox)
                     self.scrollbar.grid(row=0, column=1, sticky="ns")
@@ -496,7 +521,45 @@ class MainWindow:
         self.add_protocol_btn.configure(state="normal")
         self.reset_fields_btn.configure(state="normal")
 
+        # Transfer focus to first editable field
+        self._focus_first_editable_field()
+
         self.status_bar.config(text=f"已选择 {protocol_name}，请配置字段")
+
+    def _focus_first_editable_field(self) -> None:
+        """Focus the first editable field in the field configuration area."""
+        if not self.field_widgets:
+            # No fields, focus on the container
+            try:
+                self.field_content_frame.focus_set()
+            except tk.TclError:
+                pass
+            return
+        
+        # Find first editable field
+        for widget in self.field_widgets.values():
+            try:
+                # Check if widget is editable (not disabled or readonly)
+                if hasattr(widget, 'cget'):
+                    state = widget.cget('state')
+                    if state not in ['disabled', 'readonly']:
+                        if hasattr(widget, 'focus_set'):
+                            widget.focus_set()
+                            return
+                else:
+                    # Widget without cget, assume editable
+                    if hasattr(widget, 'focus_set'):
+                        widget.focus_set()
+                        return
+            except tk.TclError:
+                # Widget might be destroyed
+                continue
+        
+        # No editable field found, focus on container
+        try:
+            self.field_content_frame.focus_set()
+        except tk.TclError:
+            pass
 
     def _on_add_protocol(self) -> None:
         """Handle add protocol action."""
@@ -622,6 +685,27 @@ class MainWindow:
             lines.append(f"{i:04X}:\t{hex_str}")
         self.hex_text.insert("1.0", "\n".join(lines))
 
+    def _update_scapy_command(self) -> None:
+        """Update Scapy command display."""
+        try:
+            # Check if builder has protocols
+            if self.builder.get_protocol_count() == 0:
+                return
+
+            command = self.builder.get_scapy_command()
+
+            # Check if command is valid
+            if not command:
+                return
+
+            # Update Scapy command text
+            self.scapy_text.delete("1.0", tk.END)
+            self.scapy_text.insert("1.0", command)
+
+        except Exception as e:
+            # Log error but don't affect main flow
+            print(f"Error updating Scapy command: {e}")
+
     def _update_status_info(self) -> None:
         """Update status information tab."""
         self.status_info_text.config(state="normal")
@@ -726,6 +810,7 @@ class MainWindow:
             return
         packet = self.builder.build_packet()
         self._update_hex_preview(packet)
+        self._update_scapy_command()  # 更新 Scapy 命令
         self._update_status_info()
         self.status_bar.config(text=f"报文已生成，长度: {len(packet)} 字节")
 

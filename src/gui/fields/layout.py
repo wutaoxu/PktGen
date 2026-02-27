@@ -86,15 +86,17 @@ class FieldLayout:
 
         if use_two_columns:
             # Split fields between two columns
+            # Row indices start from 1 to leave row 0 for the header
             fields_per_col = (total_fields + 1) // 2
             for i in range(total_fields):
                 col = 0 if i < fields_per_col else 2
                 row = i if i < fields_per_col else i - fields_per_col
-                positions.append((row, col))
+                positions.append((row + 1, col))  # +1 for header at row 0
         else:
             # Single column layout
+            # Row indices start from 1 to leave row 0 for the header
             for i in range(total_fields):
-                positions.append((i, 0))
+                positions.append((i + 1, 0))  # +1 for header at row 0
 
         return positions
 
