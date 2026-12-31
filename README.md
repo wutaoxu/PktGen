@@ -1,3 +1,4 @@
+A Scapy-based GUI packet generator useful for NIC/network testing and packet-level validation.
 # PktGen - Python GUI Packet Generator
 
 [![CI/CD](https://github.com/username/pktgen/actions/workflows/ci.yml/badge.svg)](https://github.com/username/pktgen/actions/workflows/ci.yml)
